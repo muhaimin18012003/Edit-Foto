@@ -1,0 +1,2273 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <title>StudioRAW AI — Multi-Subject & Scene Compositor</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter & JetBrains Mono Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            studio: {
+              bg: '#0B0D10',
+              card: '#14181F',
+              elevated: '#191F28',
+              border: '#1E2530',
+              borderHover: '#2E394A',
+              blue: '#3B82F6',
+              emerald: '#10B981',
+              amber: '#F59E0B',
+              rose: '#EF4444',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Custom Scrollbars & Studio Finishes */
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: #0B0D10;
+      color: #F3F4F6;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0B0D10;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #232B38;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3B82F6;
+    }
+
+    /* Custom Range Sliders for Touch & Desktop */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #1E2530;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #3B82F6;
+      border: 2px solid #0B0D10;
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35);
+      margin-top: -7px;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.1);
+      background: #60A5FA;
+    }
+    input[type="range"]::-moz-range-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #1E2530;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #3B82F6;
+      border: 2px solid #0B0D10;
+    }
+
+    /* Before/After Comparison Slider Container */
+    .ba-container {
+      position: relative;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: pan-y;
+      overflow: hidden;
+    }
+    .ba-handle-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #FFFFFF;
+      box-shadow: 0 0 12px rgba(0, 0, 0, 0.85);
+      pointer-events: none;
+      z-index: 20;
+    }
+    .ba-handle-knob {
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 44px;
+      height: 44px;
+      border-radius: 9999px;
+      background: rgba(20, 24, 31, 0.92);
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #FFFFFF;
+      z-index: 25;
+      cursor: ew-resize;
+      touch-action: none;
+    }
+
+    /* Subtle grid background for empty viewport */
+    .studio-grid-bg {
+      background-image:
+        linear-gradient(to right, rgba(30, 37, 48, 0.4) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(30, 37, 48, 0.4) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.55; }
+    }
+    .animate-pulse-glow {
+      animation: pulseGlow 1.8s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-blue-500/30 selection:text-blue-200">
+
+  <!-- Toast Notification Banner (Replaces alert/confirm) -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Hidden File Input for JSON Preset Import -->
+  <input type="file" id="jsonImportInput" accept=".json,application/json" class="hidden" />
+
+  <!-- Top Studio Header Bar -->
+  <header class="sticky top-0 z-40 bg-[#0B0D10]/90 backdrop-blur-md border-b border-[#1E2530]">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand Identity -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-emerald-500 p-[1px] shadow-lg shadow-blue-500/10">
+          <div class="w-full h-full bg-[#14181F] rounded-[11px] flex items-center justify-center">
+            <svg class="w-5 h-5 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+              <circle cx="12" cy="13" r="3.5" />
+            </svg>
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">StudioRAW <span class="text-blue-400">AI</span></h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              OPTICAL PIPELINE v2.5
+            </span>
+          </div>
+          <p class="text-xs text-gray-400">Multi-Subject &amp; Unretouched Photorealistic Scene Compositor</p>
+        </div>
+      </div>
+
+      <!-- Preset & Session Controls -->
+      <div class="flex items-center gap-2">
+        <button type="button" id="btnExportPreset" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#14181F] hover:bg-[#1C222D] active:scale-[0.99] border border-[#1E2530] hover:border-[#2E394A] text-xs font-medium text-gray-200 flex items-center gap-2 transition">
+          <svg class="w-4 h-4 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>Export JSON</span>
+        </button>
+
+        <button type="button" id="btnImportPreset" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#14181F] hover:bg-[#1C222D] active:scale-[0.99] border border-[#1E2530] hover:border-[#2E394A] text-xs font-medium text-gray-200 flex items-center gap-2 transition">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>Import JSON</span>
+        </button>
+
+        <button type="button" id="btnResetSession" title="Reset All Settings & Images" class="min-h-[44px] px-3 py-2 rounded-xl bg-[#14181F] hover:bg-rose-950/40 border border-[#1E2530] hover:border-rose-500/40 text-xs font-medium text-gray-400 hover:text-rose-300 flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span class="hidden md:inline">Reset</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Two-Column Studio Workspace -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+    <!-- LEFT COLUMN: Scene Slots, Multi-Person Manager, Optical Controls (7 cols on lg) -->
+    <div class="lg:col-span-7 flex flex-col gap-6">
+
+      <!-- SECTION A: SCENE, OUTFIT & BACKGROUND REFERENCE SLOTS -->
+      <section class="bg-[#14181F] border border-[#1E2530] rounded-2xl p-4 sm:p-5 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-[#1E2530]">
+          <div class="flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-400 font-mono text-xs font-bold flex items-center justify-center">A</span>
+            <div>
+              <h2 class="text-sm sm:text-base font-semibold text-white">Scene, Outfit &amp; Background References</h2>
+              <p class="text-xs text-gray-400">Auto-compressed to max 1536px (JPEG 0.92) with deterministic index tags</p>
+            </div>
+          </div>
+          <span id="activePayloadCounter" class="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-[#0B0D10] border border-[#1E2530] text-emerald-400">
+            0 Images Queued
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+          <!-- SLOT 1: BASE TEMPLATE (REQUIRED) -->
+          <div class="bg-[#0B0D10] border border-[#1E2530] rounded-xl p-3.5 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-center justify-between gap-1 mb-2">
+                <span class="px-2 py-0.5 rounded bg-blue-500/15 border border-blue-500/30 text-blue-400 font-mono text-[11px] font-semibold">[IMG_1_BASE]</span>
+                <span class="text-[11px] font-medium text-rose-400">Required</span>
+              </div>
+              <h3 class="text-xs font-semibold text-gray-200 mb-1">1. Base Composition</h3>
+              <p class="text-[11px] text-gray-400 leading-relaxed mb-3">Defines camera framing, perspective &amp; baseline lighting.</p>
+
+              <!-- Upload Dropzone / Preview -->
+              <div id="slotBaseContainer" class="relative">
+                <label for="inputBaseImg" id="dropBaseZone" class="min-h-[140px] rounded-xl border-2 border-dashed border-[#263040] hover:border-blue-500/60 bg-[#14181F]/60 hover:bg-[#14181F] flex flex-col items-center justify-center p-3 text-center cursor-pointer transition">
+                  <svg class="w-6 h-6 text-blue-400 mb-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                  <span class="text-xs font-medium text-gray-200">Upload Base Photo</span>
+                  <span class="text-[10px] text-gray-500 mt-0.5">JPG, PNG, WEBP, HEIC</span>
+                </label>
+                <input type="file" id="inputBaseImg" accept="image/*" class="hidden" />
+
+                <!-- Preview Card (Hidden until uploaded) -->
+                <div id="previewBaseCard" class="hidden rounded-xl overflow-hidden border border-[#2A3444] bg-[#14181F]">
+                  <div class="relative aspect-[4/3] bg-black flex items-center justify-center overflow-hidden">
+                    <img id="imgBasePreview" alt="Base Template" class="w-full h-full object-contain" />
+                    <button type="button" id="btnRemoveBase" title="Remove Base Image" class="absolute top-2 right-2 w-8 h-8 rounded-lg bg-black/75 hover:bg-rose-600 text-white flex items-center justify-center backdrop-blur-sm transition">
+                      <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+                  <div id="metaBaseInfo" class="px-2.5 py-1.5 bg-[#11151C] border-t border-[#1E2530] flex items-center justify-between text-[10px] font-mono text-gray-400">
+                    <span>-- x --</span>
+                    <span class="text-emerald-400">-- KB</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label for="baseFramingNote" class="block text-[11px] text-gray-400 mb-1">Optional Framing / Camera Note</label>
+              <input type="text" id="baseFramingNote" placeholder="e.g., Eye-level 3/4 shot, keep foreground table" class="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg bg-[#14181F] border border-[#1E2530] focus:border-blue-500 focus:outline-none text-xs text-gray-200 placeholder-gray-600" />
+            </div>
+          </div>
+
+          <!-- SLOT 2: OUTFIT / ATTIRE REFERENCE (OPTIONAL) -->
+          <div class="bg-[#0B0D10] border border-[#1E2530] rounded-xl p-3.5 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-center justify-between gap-1 mb-2">
+                <span class="px-2 py-0.5 rounded bg-purple-500/15 border border-purple-500/30 text-purple-300 font-mono text-[11px] font-semibold">[IMG_2_OUTFIT]</span>
+                <span class="text-[11px] text-gray-500">Optional</span>
+              </div>
+              <h3 class="text-xs font-semibold text-gray-200 mb-2">2. Outfit &amp; Fabric</h3>
+
+              <!-- Mode Selector -->
+              <div class="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#14181F] border border-[#1E2530] mb-3" role="group">
+                <button type="button" data-outfit-mode="keep" class="outfit-mode-btn min-h-[34px] px-1.5 py-1 rounded-md text-[11px] font-medium transition bg-blue-600 text-white">Keep</button>
+                <button type="button" data-outfit-mode="transfer" class="outfit-mode-btn min-h-[34px] px-1.5 py-1 rounded-md text-[11px] font-medium transition text-gray-400 hover:text-gray-200">Upload</button>
+                <button type="button" data-outfit-mode="describe" class="outfit-mode-btn min-h-[34px] px-1.5 py-1 rounded-md text-[11px] font-medium transition text-gray-400 hover:text-gray-200">Describe</button>
+              </div>
+
+              <!-- Keep State -->
+              <div id="outfitKeepPanel" class="min-h-[118px] rounded-xl border border-[#1E2530] bg-[#14181F]/40 p-3 flex flex-col items-center justify-center text-center">
+                <p class="text-xs text-gray-300 font-medium">Keep Original Attire</p>
+                <p class="text-[11px] text-gray-500 mt-1">Preserves clothing &amp; wrinkles from [IMG_1_BASE].</p>
+              </div>
+
+              <!-- Transfer Upload State -->
+              <div id="outfitTransferPanel" class="hidden">
+                <label for="inputOutfitImg" id="dropOutfitZone" class="min-h-[118px] rounded-xl border-2 border-dashed border-[#263040] hover:border-purple-500/60 bg-[#14181F]/60 flex flex-col items-center justify-center p-3 text-center cursor-pointer transition">
+                  <svg class="w-5 h-5 text-purple-400 mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+                  </svg>
+                  <span class="text-xs font-medium text-gray-200">Upload Outfit Photo</span>
+                  <span class="text-[10px] text-gray-500">Kebaya, batik, suit, casual</span>
+                </label>
+                <input type="file" id="inputOutfitImg" accept="image/*" class="hidden" />
+
+                <div id="previewOutfitCard" class="hidden rounded-xl overflow-hidden border border-[#2A3444] bg-[#14181F]">
+                  <div class="relative aspect-[4/3] bg-black flex items-center justify-center">
+                    <img id="imgOutfitPreview" alt="Outfit Reference" class="w-full h-full object-contain" />
+                    <button type="button" id="btnRemoveOutfit" class="absolute top-2 right-2 w-8 h-8 rounded-lg bg-black/75 hover:bg-rose-600 text-white flex items-center justify-center">
+                      <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+                  <div id="metaOutfitInfo" class="px-2.5 py-1.5 bg-[#11151C] border-t border-[#1E2530] flex items-center justify-between text-[10px] font-mono text-gray-400">
+                    <span>-- x --</span>
+                    <span class="text-emerald-400">-- KB</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Describe Custom Outfit State -->
+              <div id="outfitDescribePanel" class="hidden">
+                <textarea id="outfitCustomPrompt" rows="4" placeholder="Describe fabric, cut, texture & color (e.g., Navy linen overshirt over white ribbed tee, relaxed drape, natural creases)..." class="w-full p-2.5 rounded-xl bg-[#14181F] border border-[#1E2530] focus:border-purple-500 focus:outline-none text-xs text-gray-200 placeholder-gray-600 resize-none"></textarea>
+              </div>
+            </div>
+
+            <div>
+              <label for="outfitTargetSubject" class="block text-[11px] text-gray-400 mb-1">Apply Outfit To</label>
+              <select id="outfitTargetSubject" class="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg bg-[#14181F] border border-[#1E2530] focus:border-blue-500 focus:outline-none text-xs text-gray-200">
+                <option value="all_modified">All Replaced / Added Subjects</option>
+                <option value="subject_a">Subject A Only</option>
+                <option value="subject_b">Subject B Only</option>
+                <option value="all_scene">Everyone in Scene</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- SLOT 3: BACKGROUND / ENVIRONMENT REFERENCE (OPTIONAL) -->
+          <div class="bg-[#0B0D10] border border-[#1E2530] rounded-xl p-3.5 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-center justify-between gap-1 mb-2">
+                <span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-mono text-[11px] font-semibold">[IMG_3_BACKGROUND]</span>
+                <span class="text-[11px] text-gray-500">Optional</span>
+              </div>
+              <h3 class="text-xs font-semibold text-gray-200 mb-2">3. Scene Environment</h3>
+
+              <!-- Mode Selector -->
+              <div class="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#14181F] border border-[#1E2530] mb-3" role="group">
+                <button type="button" data-bg-mode="keep" class="bg-mode-btn min-h-[34px] px-1.5 py-1 rounded-md text-[11px] font-medium transition bg-blue-600 text-white">Keep</button>
+                <button type="button" data-bg-mode="replace" class="bg-mode-btn min-h-[34px] px-1.5 py-1 rounded-md text-[11px] font-medium transition text-gray-400 hover:text-gray-200">Upload</button>
+                <button type="button" data-bg-mode="prompt" class="bg-mode-btn min-h-[34px] px-1.5 py-1 rounded-md text-[11px] font-medium transition text-gray-400 hover:text-gray-200">Prompt</button>
+              </div>
+
+              <!-- Keep State -->
+              <div id="bgKeepPanel" class="min-h-[118px] rounded-xl border border-[#1E2530] bg-[#14181F]/40 p-3 flex flex-col items-center justify-center text-center">
+                <p class="text-xs text-gray-300 font-medium">Keep Original Location</p>
+                <p class="text-[11px] text-gray-500 mt-1">Retains background geometry &amp; perspective from [IMG_1_BASE].</p>
+              </div>
+
+              <!-- Replace Upload State -->
+              <div id="bgReplacePanel" class="hidden">
+                <label for="inputBgImg" id="dropBgZone" class="min-h-[118px] rounded-xl border-2 border-dashed border-[#263040] hover:border-emerald-500/60 bg-[#14181F]/60 flex flex-col items-center justify-center p-3 text-center cursor-pointer transition">
+                  <svg class="w-5 h-5 text-emerald-400 mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span class="text-xs font-medium text-gray-200">Upload Location Photo</span>
+                  <span class="text-[10px] text-gray-500">Cafe, street, garden, studio</span>
+                </label>
+                <input type="file" id="inputBgImg" accept="image/*" class="hidden" />
+
+                <div id="previewBgCard" class="hidden rounded-xl overflow-hidden border border-[#2A3444] bg-[#14181F]">
+                  <div class="relative aspect-[4/3] bg-black flex items-center justify-center">
+                    <img id="imgBgPreview" alt="Background Reference" class="w-full h-full object-contain" />
+                    <button type="button" id="btnRemoveBg" class="absolute top-2 right-2 w-8 h-8 rounded-lg bg-black/75 hover:bg-rose-600 text-white flex items-center justify-center">
+                      <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+                  <div id="metaBgInfo" class="px-2.5 py-1.5 bg-[#11151C] border-t border-[#1E2530] flex items-center justify-between text-[10px] font-mono text-gray-400">
+                    <span>-- x --</span>
+                    <span class="text-emerald-400">-- KB</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Custom Scene Prompt State -->
+              <div id="bgPromptPanel" class="hidden">
+                <textarea id="bgCustomPrompt" rows="4" placeholder="Describe environment (e.g., Warm Jakarta artisan coffee shop at dusk, wooden paneling, soft tungsten pendant lights, natural depth)..." class="w-full p-2.5 rounded-xl bg-[#14181F] border border-[#1E2530] focus:border-emerald-500 focus:outline-none text-xs text-gray-200 placeholder-gray-600 resize-none"></textarea>
+              </div>
+            </div>
+
+            <!-- Harmonize Lighting & Color Cast Toggle -->
+            <label class="flex items-center justify-between gap-2 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-[#14181F] border border-[#1E2530] cursor-pointer select-none">
+              <span class="text-[11px] font-medium text-gray-300">Harmonize Lighting &amp; Color Cast</span>
+              <input type="checkbox" id="chkHarmonizeLighting" checked class="sr-only peer" />
+              <div class="relative w-9 h-5 bg-[#252D3B] rounded-full peer peer-checked:bg-emerald-500 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+            </label>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- SECTION B: DYNAMIC MULTI-PERSON / SUBJECT MANAGER -->
+      <section class="bg-[#14181F] border border-[#1E2530] rounded-2xl p-4 sm:p-5 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#1E2530]">
+          <div class="flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-mono text-xs font-bold flex items-center justify-center">B</span>
+            <div>
+              <h2 class="text-sm sm:text-base font-semibold text-white">Multi-Person &amp; Anthropometric Manager</h2>
+              <p class="text-xs text-gray-400">Configure 1 to 6+ subjects with true relative height, build &amp; spatial interaction</p>
+            </div>
+          </div>
+
+          <button type="button" id="btnAddSubject" class="min-h-[44px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-xs font-semibold text-white shadow-lg shadow-blue-600/20 flex items-center gap-2 transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>+ Add Person / Subject</span>
+          </button>
+        </div>
+
+        <!-- Live Relative Height Comparison Strip -->
+        <div id="heightComparisonBar" class="mb-4 px-3.5 py-2.5 rounded-xl bg-[#0B0D10] border border-[#1E2530] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 text-gray-300">
+            <svg class="w-4 h-4 text-blue-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+            </svg>
+            <span class="font-medium">Relative Scale Telemetry:</span>
+          </div>
+          <div id="heightTelemetryText" class="font-mono text-[11px] text-emerald-400">
+            Subject A: 172 cm
+          </div>
+        </div>
+
+        <!-- Dynamic Subject Cards Container -->
+        <div id="subjectsListContainer" class="flex flex-col gap-4">
+          <!-- Subject cards rendered dynamically by JS -->
+        </div>
+      </section>
+
+      <!-- SECTION C: OPTICAL & REALISM CONTROLS PANEL -->
+      <section class="bg-[#14181F] border border-[#1E2530] rounded-2xl p-4 sm:p-5 shadow-xl">
+        <div class="flex items-center gap-2.5 pb-4 mb-4 border-b border-[#1E2530]">
+          <span class="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-400 font-mono text-xs font-bold flex items-center justify-center">C</span>
+          <div>
+            <h2 class="text-sm sm:text-base font-semibold text-white">Optical Camera &amp; Anti-AI Realism Engine</h2>
+            <p class="text-xs text-gray-400">Authentic smartphone sensor optics, natural shadows &amp; unretouched skin micro-texture</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+          <!-- Camera & Lens Emulation -->
+          <div>
+            <label for="selectCameraLens" class="block text-xs font-medium text-gray-300 mb-1.5">Camera &amp; Lens Emulation</label>
+            <select id="selectCameraLens" class="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#0B0D10] border border-[#1E2530] focus:border-blue-500 focus:outline-none text-xs text-gray-200">
+              <option value="iPhone 15/16 Pro Main (24mm, f/1.78, Smart HDR)">iPhone 15/16 Pro Main (24mm, f/1.78, Smart HDR)</option>
+              <option value="iPhone Telephoto Portrait (48mm / 77mm, natural optical shallow DOF)">iPhone Telephoto Portrait (48mm / 77mm, natural optical shallow DOF)</option>
+              <option value="35mm Candid Documentary Lens (natural perspective, zero distortion)">35mm Candid Documentary Lens (natural perspective, zero distortion)</option>
+            </select>
+          </div>
+
+          <!-- Lighting Preservation & Environment Match -->
+          <div>
+            <label for="selectLightingMatch" class="block text-xs font-medium text-gray-300 mb-1.5">Lighting Preservation &amp; Environment Match</label>
+            <select id="selectLightingMatch" class="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#0B0D10] border border-[#1E2530] focus:border-blue-500 focus:outline-none text-xs text-gray-200">
+              <option value="Lock Original Template Lighting & Color Grading">Lock Original Template Lighting &amp; Color Grading</option>
+              <option value="Soft Indoor Window Light">Soft Indoor Window Light</option>
+              <option value="Warm Golden Hour / Tungsten Ambient">Warm Golden Hour / Tungsten Ambient</option>
+              <option value="Direct Subtle Flash (Candid Event)">Direct Subtle Flash (Candid Event)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Anti-AI & HD Micro-Texture Enforcers -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label class="min-h-[44px] flex items-center gap-3 p-3 rounded-xl bg-[#0B0D10] border border-[#1E2530] hover:border-[#2E394A] cursor-pointer select-none transition">
+            <input type="checkbox" id="chkSkinPores" checked class="w-4 h-4 rounded accent-blue-500" />
+            <div>
+              <div class="text-xs font-medium text-gray-200">Preserve Natural Skin Pores &amp; Micro-Imperfections</div>
+              <div class="text-[10px] text-gray-500">Bans airbrushed / plastic AI smoothing</div>
+            </div>
+          </label>
+
+          <label class="min-h-[44px] flex items-center gap-3 p-3 rounded-xl bg-[#0B0D10] border border-[#1E2530] hover:border-[#2E394A] cursor-pointer select-none transition">
+            <input type="checkbox" id="chkContactShadows" checked class="w-4 h-4 rounded accent-blue-500" />
+            <div>
+              <div class="text-xs font-medium text-gray-200">Enforce Ground Contact Shadows &amp; Floor Reflections</div>
+              <div class="text-[10px] text-gray-500">Prevents floating cutout edges</div>
+            </div>
+          </label>
+
+          <label class="min-h-[44px] flex items-center gap-3 p-3 rounded-xl bg-[#0B0D10] border border-[#1E2530] hover:border-[#2E394A] cursor-pointer select-none transition">
+            <input type="checkbox" id="chkSensorGrain" checked class="w-4 h-4 rounded accent-blue-500" />
+            <div>
+              <div class="text-xs font-medium text-gray-200">Natural Sensor Grain &amp; Authentic Dynamic Range</div>
+              <div class="text-[10px] text-gray-500">Subtle luminance noise &amp; highlight roll-off</div>
+            </div>
+          </label>
+
+          <label class="min-h-[44px] flex items-center gap-3 p-3 rounded-xl bg-[#0B0D10] border border-[#1E2530] hover:border-[#2E394A] cursor-pointer select-none transition">
+            <input type="checkbox" id="chkStrictIdentity" checked class="w-4 h-4 rounded accent-blue-500" />
+            <div>
+              <div class="text-xs font-medium text-gray-200">Strict Face &amp; Identity Fidelity</div>
+              <div class="text-[10px] text-gray-500">Zero beautification filter; locks bone structure</div>
+            </div>
+          </label>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- RIGHT COLUMN: API Config, Prompt Compiler, Progress & Output Viewport (5 cols on lg) -->
+    <div class="lg:col-span-5 flex flex-col gap-6 lg:sticky lg:top-[76px]">
+
+      <!-- API CONFIGURATION PANEL -->
+      <section class="bg-[#14181F] border border-[#1E2530] rounded-2xl p-4 sm:p-5 shadow-xl">
+        <div class="flex items-center justify-between gap-2 pb-3.5 mb-4 border-b border-[#1E2530]">
+          <div class="flex items-center gap-2">
+            <svg class="w-4 h-4 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+            </svg>
+            <h2 class="text-sm font-semibold text-white">Multimodal Vision API Engine</h2>
+          </div>
+          <span id="apiStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#0B0D10] border border-[#1E2530] text-gray-400">
+            <span class="w-2 h-2 rounded-full bg-gray-500"></span>
+            Not Verified
+          </span>
+        </div>
+
+        <div class="flex flex-col gap-3.5">
+          <!-- Provider Selector -->
+          <div>
+            <label for="selectApiProvider" class="block text-xs font-medium text-gray-300 mb-1">Provider / Endpoint Architecture</label>
+            <select id="selectApiProvider" class="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#0B0D10] border border-[#1E2530] focus:border-blue-500 focus:outline-none text-xs text-gray-200">
+              <option value="gemini">Google Gemini Native Image API (Multipart inline_data)</option>
+              <option value="custom">Custom OpenAI-Compatible / Fal.ai / Replicate Proxy</option>
+            </select>
+          </div>
+
+          <!-- API Key Input with Show/Hide Toggle -->
+          <div>
+            <label for="inputApiKey" class="block text-xs font-medium text-gray-300 mb-1">API Key <span class="text-gray-500 font-normal">(Stored locally in browser)</span></label>
+            <div class="relative flex items-center">
+              <input type="password" id="inputApiKey" placeholder="AIzaSy... or sk-..." autocomplete="off" class="w-full min-h-[44px] pl-3 pr-12 py-2 rounded-xl bg-[#0B0D10] border border-[#1E2530] focus:border-blue-500 focus:outline-none font-mono text-xs text-gray-200 placeholder-gray-600" />
+              <button type="button" id="btnToggleApiKey" title="Show/Hide API Key" class="absolute right-1.5 w-9 h-9 rounded-lg hover:bg-[#1E2530] text-gray-400 hover:text-gray-200 flex items-center justify-center transition">
+                <svg id="iconEyeOpen" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+                <svg id="iconEyeClosed" class="w-4 h-4 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Custom Endpoint URL (Shown only for Custom Provider) -->
+          <div id="customEndpointGroup" class="hidden">
+            <label for="inputCustomEndpoint" class="block text-xs font-medium text-gray-300 mb-1">Custom Proxy Endpoint URL</label>
+            <input type="url" id="inputCustomEndpoint" placeholder="https://api.openai.com/v1/chat/completions" class="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#0B0D10] border border-[#1E2530] focus:border-blue-500 focus:outline-none font-mono text-xs text-gray-200 placeholder-gray-600" />
+          </div>
+
+          <!-- Model Identifier & Quick Chips -->
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="inputModelName" class="text-xs font-medium text-gray-300">Model ID</label>
+              <div id="modelQuickChips" class="flex items-center gap-1.5">
+                <button type="button" data-model="gemini-2.5-flash-image" class="model-chip px-2 py-0.5 rounded text-[10px] font-mono bg-blue-500/15 border border-blue-500/30 text-blue-300 hover:bg-blue-500/25 transition">gemini-2.5-flash-image</button>
+                <button type="button" data-model="imagen-3.0-generate-002" class="model-chip px-2 py-0.5 rounded text-[10px] font-mono bg-[#0B0D10] border border-[#1E2530] text-gray-400 hover:text-gray-200 transition">imagen-3.0-generate-002</button>
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" id="inputModelName" value="gemini-2.5-flash-image" class="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-[#0B0D10] border border-[#1E2530] focus:border-blue-500 focus:outline-none font-mono text-xs text-gray-200" />
+              <button type="button" id="btnTestApi" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#191F28] hover:bg-[#222A36] border border-[#2A3444] text-xs font-medium text-gray-200 whitespace-nowrap transition">
+                Test Connection
+              </button>
+            </div>
+          </div>
+
+          <!-- Primary Action Buttons -->
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-2">
+            <button type="button" id="btnGeneratePhoto" class="sm:col-span-7 min-h-[48px] px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-emerald-600 hover:from-blue-500 hover:to-emerald-500 active:scale-[0.99] text-xs sm:text-sm font-semibold text-white shadow-lg shadow-blue-600/20 flex items-center justify-center gap-2 transition">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+              <span>Generate HD Photo</span>
+            </button>
+
+            <button type="button" id="btnCopyPromptOnly" class="sm:col-span-5 min-h-[48px] px-3.5 py-2.5 rounded-xl bg-[#0B0D10] hover:bg-[#191F28] border border-[#263040] hover:border-blue-500/50 text-xs font-semibold text-gray-200 flex items-center justify-center gap-1.5 transition">
+              <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+              </svg>
+              <span>Copy Master Prompt</span>
+            </button>
+          </div>
+
+          <!-- Step-by-Step Animated Progress Tracker (Hidden until active) -->
+          <div id="progressTrackerCard" class="hidden rounded-xl bg-[#0B0D10] border border-blue-500/30 p-3.5">
+            <div class="flex items-center justify-between text-xs mb-2">
+              <span id="progressStageLabel" class="font-medium text-blue-300 animate-pulse-glow">Compressing images...</span>
+              <span id="progressPercentLabel" class="font-mono text-gray-400">20%</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-[#191F28] overflow-hidden mb-2.5">
+              <div id="progressBarFill" class="h-full bg-gradient-to-r from-blue-500 to-emerald-400 rounded-full transition-all duration-500" style="width: 20%"></div>
+            </div>
+            <div class="grid grid-cols-4 gap-1 text-[10px] font-mono text-center">
+              <div id="stepIndicator1" class="text-blue-400 font-semibold">1. Compress</div>
+              <div id="stepIndicator2" class="text-gray-600">2. Anatomy</div>
+              <div id="stepIndicator3" class="text-gray-600">3. Lighting</div>
+              <div id="stepIndicator4" class="text-gray-600">4. Render HD</div>
+            </div>
+          </div>
+
+          <!-- Error Diagnostic Box (Hidden unless error occurs) -->
+          <div id="apiErrorBox" class="hidden rounded-xl bg-rose-950/35 border border-rose-500/40 p-3.5 text-xs">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2 font-semibold text-rose-300">
+                <svg class="w-4 h-4 shrink-0 text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                <span id="apiErrorTitle">API Request Failed</span>
+              </div>
+              <button type="button" id="btnDismissError" class="text-rose-400 hover:text-rose-200 text-xs">Dismiss</button>
+            </div>
+            <p id="apiErrorDetail" class="mt-1.5 text-rose-200/90 leading-relaxed break-words font-mono text-[11px]"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- RESULT INSPECTION & BEFORE/AFTER VIEWPORT -->
+      <section class="bg-[#14181F] border border-[#1E2530] rounded-2xl p-4 sm:p-5 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3.5 mb-4 border-b border-[#1E2530]">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Inspection Viewport</h2>
+            <p class="text-[11px] text-gray-400">Interactive Before/After optical split comparison</p>
+          </div>
+
+          <!-- View Mode Toggles -->
+          <div class="inline-flex rounded-lg bg-[#0B0D10] p-1 border border-[#1E2530]">
+            <button type="button" data-view-mode="split" class="view-mode-btn min-h-[32px] px-2.5 py-1 rounded-md text-[11px] font-medium bg-blue-600 text-white transition">Split</button>
+            <button type="button" data-view-mode="after" class="view-mode-btn min-h-[32px] px-2.5 py-1 rounded-md text-[11px] font-medium text-gray-400 hover:text-gray-200 transition">After</button>
+            <button type="button" data-view-mode="before" class="view-mode-btn min-h-[32px] px-2.5 py-1 rounded-md text-[11px] font-medium text-gray-400 hover:text-gray-200 transition">Before</button>
+          </div>
+        </div>
+
+        <!-- Viewport Frame -->
+        <div id="viewportWrapper" class="relative w-full min-h-[320px] sm:min-h-[380px] rounded-xl bg-[#0B0D10] border border-[#1E2530] studio-grid-bg flex items-center justify-center overflow-hidden">
+
+          <!-- Empty State -->
+          <div id="viewportEmptyState" class="p-6 text-center max-w-xs">
+            <div class="w-12 h-12 rounded-2xl bg-[#14181F] border border-[#242D3C] mx-auto mb-3 flex items-center justify-center text-gray-500">
+              <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
+            </div>
+            <p class="text-xs font-medium text-gray-300">Awaiting Render Output</p>
+            <p class="text-[11px] text-gray-500 mt-1 leading-relaxed">Upload <span class="font-mono text-blue-400">[IMG_1_BASE]</span>, configure your subjects, and click <strong class="text-gray-300">Generate HD Photo</strong>.</p>
+          </div>
+
+          <!-- Interactive Before/After Slider Stage -->
+          <div id="baCompareStage" class="hidden ba-container w-full h-full flex items-center justify-center bg-black">
+            <!-- Base / After Image (Determines Natural Aspect Ratio) -->
+            <img id="baAfterImg" alt="Generated Output" class="block w-full h-auto max-h-[540px] object-contain pointer-events-none" />
+
+            <!-- Clipped Before Image Overlay -->
+            <div id="baBeforeOverlay" class="absolute inset-0 overflow-hidden pointer-events-none" style="clip-path: inset(0 50% 0 0);">
+              <img id="baBeforeImg" alt="Original Base" class="block w-full h-full object-contain" />
+            </div>
+
+            <!-- Corner Badges -->
+            <span id="badgeBeforeTag" class="absolute top-3 left-3 px-2 py-0.5 rounded bg-black/75 border border-white/15 text-[10px] font-mono text-gray-200 backdrop-blur-sm z-10">BEFORE [IMG_1_BASE]</span>
+            <span id="badgeAfterTag" class="absolute top-3 right-3 px-2 py-0.5 rounded bg-emerald-950/85 border border-emerald-400/30 text-[10px] font-mono text-emerald-300 backdrop-blur-sm z-10">AFTER [STUDIORAW HD]</span>
+
+            <!-- Draggable Split Divider -->
+            <div id="baDividerLine" class="ba-handle-line" style="left: 50%;"></div>
+            <div id="baDividerKnob" class="ba-handle-knob" style="left: 50%;" role="slider" aria-label="Before and After Split Slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" tabindex="0">
+              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l-4 3 4 3m8-6l4 3-4 3" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- Download Controls -->
+        <div id="downloadActionsBar" class="hidden mt-4 pt-3.5 border-t border-[#1E2530] flex flex-wrap items-center justify-between gap-2">
+          <span id="outputResolutionTag" class="text-[11px] font-mono text-gray-400">Output: Ready</span>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btnDownloadPng" class="min-h-[42px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-xs font-semibold text-white flex items-center gap-1.5 transition">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              <span>Download PNG</span>
+            </button>
+            <button type="button" id="btnDownloadJpg" class="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#0B0D10] hover:bg-[#191F28] border border-[#263040] text-xs font-semibold text-gray-200 flex items-center gap-1.5 transition">
+              <span>JPG (95%)</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- COLLAPSIBLE MASTER PROMPT INSPECTOR -->
+      <section class="bg-[#14181F] border border-[#1E2530] rounded-2xl overflow-hidden shadow-xl">
+        <button type="button" id="btnTogglePromptDrawer" class="w-full min-h-[48px] px-4 sm:px-5 py-3 flex items-center justify-between text-left hover:bg-[#191F28] transition">
+          <div class="flex items-center gap-2">
+            <svg class="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+            </svg>
+            <span class="text-xs sm:text-sm font-semibold text-white">Compiled Master Vision Prompt</span>
+            <span class="px-2 py-0.5 rounded bg-[#0B0D10] border border-[#1E2530] font-mono text-[10px] text-gray-400">Live Sync</span>
+          </div>
+          <svg id="promptChevronIcon" class="w-4 h-4 text-gray-400 transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+
+        <div id="promptDrawerContent" class="hidden px-4 sm:px-5 pb-4 pt-1 border-t border-[#1E2530]">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] text-gray-400">Deterministic prompt sent alongside multipart images (editable override):</span>
+            <button type="button" id="btnRefreshPrompt" class="text-[11px] text-blue-400 hover:text-blue-300 font-medium">Re-Sync from UI</button>
+          </div>
+          <textarea id="masterPromptTextarea" rows="10" class="w-full p-3 rounded-xl bg-[#0B0D10] border border-[#1E2530] focus:border-blue-500 focus:outline-none font-mono text-[11px] leading-relaxed text-gray-300 resize-y"></textarea>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Application Core Logic -->
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. STATE ARCHITECTURE & PERSISTENCE CONSTANTS
+      // =========================================================================
+      const STORAGE_KEY = 'studioraw_ai_workspace_v2';
+      const MAX_IMAGE_DIM = 1536;
+      const JPEG_QUALITY = 0.92;
+      const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+      const POSE_PRESETS = [
+        'Standing closely side-by-side, relaxed posture',
+        'Hand resting naturally on partner\'s shoulder',
+        'Leaning casually against wooden ledge / railing',
+        'Hands clasped naturally in front or behind back',
+        'Group candid stance, slight natural body angle',
+        'Seated comfortably at table, natural upper-body posture'
+      ];
+
+      const BODY_BUILDS = [
+        'Petite / Slim',
+        'Slender',
+        'Athletic / Toned',
+        'Average / Proportional',
+        'Curvy / Soft',
+        'Broad / Heavy'
+      ];
+
+      // In-memory runtime state (includes Base64 blobs excluded from localStorage)
+      const state = {
+        slots: {
+          base: null,       // { base64, mimeType, dataUrl, width, height, sizeKB }
+          outfit: null,     // { base64, mimeType, dataUrl, width, height, sizeKB }
+          background: null  // { base64, mimeType, dataUrl, width, height, sizeKB }
+        },
+        slotConfig: {
+          baseFramingNote: '',
+          outfitMode: 'keep', // 'keep' | 'transfer' | 'describe'
+          outfitCustomPrompt: '',
+          outfitTargetSubject: 'all_modified',
+          bgMode: 'keep',     // 'keep' | 'replace' | 'prompt'
+          bgCustomPrompt: '',
+          harmonizeLighting: true
+        },
+        subjects: [],
+        optical: {
+          cameraLens: 'iPhone 15/16 Pro Main (24mm, f/1.78, Smart HDR)',
+          lightingMatch: 'Lock Original Template Lighting & Color Grading',
+          skinPores: true,
+          contactShadows: true,
+          sensorGrain: true,
+          strictIdentity: true
+        },
+        api: {
+          provider: 'gemini',
+          apiKey: '',
+          customEndpoint: '',
+          modelName: 'gemini-2.5-flash-image'
+        },
+        output: {
+          generatedDataUrl: null,
+          width: 0,
+          height: 0,
+          viewMode: 'split',
+          splitPercent: 50
+        },
+        promptManualEdited: false
+      };
+
+      // =========================================================================
+      // 2. UTILITY HELPERS (TOASTS, CLIPBOARD, OFF-SCREEN CANVAS OPTIMIZER)
+      // =========================================================================
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        const toast = document.createElement('div');
+        const colors = {
+          info: 'bg-[#14181F] border-blue-500/40 text-gray-100',
+          success: 'bg-[#14181F] border-emerald-500/50 text-emerald-200',
+          error: 'bg-rose-950/95 border-rose-500/60 text-rose-100',
+          warning: 'bg-amber-950/95 border-amber-500/60 text-amber-100'
+        };
+        toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-2xl backdrop-blur-md text-xs font-medium flex items-center justify-between gap-3 transition-all duration-300 ${colors[type] || colors.info}`;
+        toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+        container.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          toast.style.transform = 'translateY(6px)';
+          setTimeout(() => toast.remove(), 300);
+        }, 3600);
+      }
+
+      function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function copyTextToClipboard(text) {
+        const temp = document.createElement('textarea');
+        temp.value = text;
+        temp.style.position = 'fixed';
+        temp.style.left = '-9999px';
+        document.body.appendChild(temp);
+        temp.select();
+        let ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } catch (err) {
+          ok = false;
+        }
+        document.body.removeChild(temp);
+        return ok;
+      }
+
+      /**
+       * Client-Side Image Optimizer:
+       * Resizes uploaded image via offscreen HTML5 <canvas> to max 1536px
+       * preserving aspect ratio, exporting JPEG 0.92 to prevent memory crashes & HTTP 413.
+       */
+      function optimizeImageFile(file) {
+        return new Promise((resolve, reject) => {
+          if (!file || !file.type.startsWith('image/')) {
+            reject(new Error('Please select a valid image file.'));
+            return;
+          }
+
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Failed to read image file from disk.'));
+          reader.onload = (e) => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Unsupported or corrupted image format.'));
+            img.onload = () => {
+              let targetW = img.naturalWidth || img.width;
+              let targetH = img.naturalHeight || img.height;
+
+              if (targetW > MAX_IMAGE_DIM || targetH > MAX_IMAGE_DIM) {
+                if (targetW >= targetH) {
+                  targetH = Math.round((targetH * MAX_IMAGE_DIM) / targetW);
+                  targetW = MAX_IMAGE_DIM;
+                } else {
+                  targetW = Math.round((targetW * MAX_IMAGE_DIM) / targetH);
+                  targetH = MAX_IMAGE_DIM;
+                }
+              }
+
+              const canvas = document.createElement('canvas');
+              canvas.width = targetW;
+              canvas.height = targetH;
+              const ctx = canvas.getContext('2d');
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              ctx.drawImage(img, 0, 0, targetW, targetH);
+
+              const dataUrl = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
+              const base64 = dataUrl.split(',')[1];
+              const sizeBytes = Math.round((base64.length * 3) / 4);
+              const sizeKB = Math.max(1, Math.round(sizeBytes / 1024));
+
+              resolve({
+                base64,
+                mimeType: 'image/jpeg',
+                dataUrl,
+                width: targetW,
+                height: targetH,
+                sizeKB
+              });
+            };
+            img.src = e.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      // =========================================================================
+      // 3. DEFAULT SUBJECT FACTORY & DETERMINISTIC INDEX TAGS
+      // =========================================================================
+      function createDefaultSubject(index) {
+        const letter = ALPHABET[index] || `S${index + 1}`;
+        return {
+          id: `subj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          letter,
+          mode: index === 0 ? 'replace' : 'add', // 'keep' | 'replace' | 'add'
+          targetPosition: index === 0 ? 'Person on Left' : 'Standing next to Subject A on Right',
+          heightCm: index === 0 ? 174 : 162,
+          weightKg: index === 0 ? 68 : 54,
+          build: index === 0 ? 'Average / Proportional' : 'Slender',
+          posePreset: POSE_PRESETS[0],
+          customPoseNote: '',
+          faceImg: null, // runtime only
+          poseImg: null  // runtime only
+        };
+      }
+
+      function reindexSubjects() {
+        state.subjects.forEach((subj, idx) => {
+          subj.letter = ALPHABET[idx] || `S${idx + 1}`;
+        });
+      }
+
+      function getSubjectPrimaryTag(idx) {
+        const letter = ALPHABET[idx] || `S${idx + 1}`;
+        return `[IMG_${4 + idx}_SUBJECT_${letter}]`;
+      }
+
+      function getSubjectPoseTag(idx) {
+        const letter = ALPHABET[idx] || `S${idx + 1}`;
+        return `[IMG_${4 + idx}B_SUBJECT_${letter}_POSE]`;
+      }
+
+      // =========================================================================
+      // 4. LOCALSTORAGE PERSISTENCE & JSON PRESET EXPORT/IMPORT
+      // =========================================================================
+      function getSerializableSnapshot() {
+        return {
+          version: '2.5',
+          slotConfig: { ...state.slotConfig },
+          optical: { ...state.optical },
+          api: { ...state.api },
+          subjects: state.subjects.map((s) => ({
+            id: s.id,
+            letter: s.letter,
+            mode: s.mode,
+            targetPosition: s.targetPosition,
+            heightCm: s.heightCm,
+            weightKg: s.weightKg,
+            build: s.build,
+            posePreset: s.posePreset,
+            customPoseNote: s.customPoseNote
+          }))
+        };
+      }
+
+      function saveStateToLocalStorage() {
+        try {
+          const snapshot = getSerializableSnapshot();
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+        } catch (err) {
+          console.warn('localStorage save skipped:', err);
+        }
+      }
+
+      function loadStateFromLocalStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            state.subjects = [createDefaultSubject(0)];
+            return;
+          }
+          const parsed = JSON.parse(raw);
+          applySnapshot(parsed, false);
+        } catch (err) {
+          console.warn('localStorage load failed, initializing defaults:', err);
+          state.subjects = [createDefaultSubject(0)];
+        }
+      }
+
+      function applySnapshot(snapshot, notify = true) {
+        if (!snapshot || typeof snapshot !== 'object') return;
+        if (snapshot.slotConfig) Object.assign(state.slotConfig, snapshot.slotConfig);
+        if (snapshot.optical) Object.assign(state.optical, snapshot.optical);
+        if (snapshot.api) Object.assign(state.api, snapshot.api);
+
+        if (Array.isArray(snapshot.subjects) && snapshot.subjects.length > 0) {
+          state.subjects = snapshot.subjects.map((s, idx) => ({
+            id: s.id || `subj_${Date.now()}_${idx}`,
+            letter: ALPHABET[idx] || `S${idx + 1}`,
+            mode: s.mode || 'replace',
+            targetPosition: s.targetPosition || 'Person on Left',
+            heightCm: Number(s.heightCm) || 170,
+            weightKg: Number(s.weightKg) || 65,
+            build: s.build || 'Average / Proportional',
+            posePreset: s.posePreset || POSE_PRESETS[0],
+            customPoseNote: s.customPoseNote || '',
+            faceImg: null,
+            poseImg: null
+          }));
+        } else {
+          state.subjects = [createDefaultSubject(0)];
+        }
+
+        reindexSubjects();
+        syncUIFromState();
+        renderSubjectsList();
+        updateMasterPromptUI();
+        if (notify) showToast('Studio preset loaded successfully.', 'success');
+      }
+
+      // =========================================================================
+      // 5. DETERMINISTIC MASTER PROMPT COMPILER & MULTIPART PAYLOAD BUILDER
+      // =========================================================================
+      function compileMasterPrompt() {
+        const lines = [];
+
+        lines.push('=== ROLE & PHOTOREALISM DIRECTIVE ===');
+        lines.push('Act as a master digital imaging compositor. Generate an unretouched, raw candid photograph taken on a smartphone camera. Strictly preserve natural optical perspective, authentic shadows, and real-world human proportions.');
+        lines.push('');
+
+        // Image Index Manifest
+        lines.push('=== DETERMINISTIC IMAGE REFERENCE MANIFEST ===');
+        if (state.slots.base) {
+          lines.push(`- [IMG_1_BASE] (${state.slots.base.width}x${state.slots.base.height}): Primary base composition, framing, camera angle, and baseline scene structure.${state.slotConfig.baseFramingNote ? ' Framing note: ' + state.slotConfig.baseFramingNote : ''}`);
+        } else {
+          lines.push('- [IMG_1_BASE]: (Awaiting base reference upload)');
+        }
+
+        if (state.slotConfig.outfitMode === 'transfer' && state.slots.outfit) {
+          lines.push(`- [IMG_2_OUTFIT] (${state.slots.outfit.width}x${state.slots.outfit.height}): Attire & fabric reference. Transfer this exact garment design, fabric weave, color, and natural drape onto target: ${state.slotConfig.outfitTargetSubject}.`);
+        } else if (state.slotConfig.outfitMode === 'describe' && state.slotConfig.outfitCustomPrompt.trim()) {
+          lines.push(`- [OUTFIT_SPECIFICATION]: Dress target (${state.slotConfig.outfitTargetSubject}) in: ${state.slotConfig.outfitCustomPrompt.trim()}. Render realistic fabric folds, collar tension, and shadow creases.`);
+        } else {
+          lines.push('- [OUTFIT_SPECIFICATION]: Keep original attire from [IMG_1_BASE] with natural fabric drape.');
+        }
+
+        if (state.slotConfig.bgMode === 'replace' && state.slots.background) {
+          lines.push(`- [IMG_3_BACKGROUND] (${state.slots.background.width}x${state.slots.background.height}): Replacement environment/location. Seamlessly composite subjects into this setting matching vanishing point and lens focal depth.`);
+        } else if (state.slotConfig.bgMode === 'prompt' && state.slotConfig.bgCustomPrompt.trim()) {
+          lines.push(`- [ENVIRONMENT_SPECIFICATION]: Replace background with: ${state.slotConfig.bgCustomPrompt.trim()}. Match perspective horizon line and natural depth-of-field blur.`);
+        } else {
+          lines.push('- [ENVIRONMENT_SPECIFICATION]: Retain exact background architecture, props, and depth from [IMG_1_BASE].');
+        }
+
+        if (state.slotConfig.harmonizeLighting) {
+          lines.push('- [COLOR_&_LIGHT_HARMONIZATION]: Force all composited subjects, skin tones, and garments to adopt the exact white balance (Kelvin), directional key/fill shadows, and ambient color bounce of the primary environment.');
+        }
+        lines.push('');
+
+        // Multi-Subject Anthropometric & Identity Instructions
+        lines.push(`=== MULTI-SUBJECT COMPOSITING & ANTHROPOMETRY (${state.subjects.length} SUBJECT${state.subjects.length > 1 ? 'S' : ''}) ===`);
+        const heights = state.subjects.map((s) => s.heightCm);
+        const maxH = Math.max(...heights);
+        const minH = Math.min(...heights);
+        if (state.subjects.length > 1) {
+          lines.push(`Relative Scale Rule: Maintain accurate anatomical height differentials across the group (range ${minH} cm to ${maxH} cm, delta ${maxH - minH} cm). Eye levels, shoulder heights, and head-to-body ratios must strictly reflect these measurements.`);
+        }
+
+        state.subjects.forEach((subj, idx) => {
+          const primaryTag = getSubjectPrimaryTag(idx);
+          const poseTag = getSubjectPoseTag(idx);
+          const modeLabel =
+            subj.mode === 'keep'
+              ? 'KEEP ORIGINAL PERSON from [IMG_1_BASE]'
+              : subj.mode === 'replace'
+              ? `REPLACE EXISTING PERSON at position "${subj.targetPosition}" in [IMG_1_BASE]`
+              : `ADD NEW PERSON INTO SCENE at position "${subj.targetPosition}"`;
+
+          lines.push(`\nSubject ${subj.letter} — ${modeLabel}:`);
+          if (subj.faceImg) {
+            lines.push(`  • Identity Lock: Use ${primaryTag} as strict facial identity reference. Preserve exact cranial bone structure, eye spacing, nose bridge, jawline, natural skin tone, moles/dimples, and hairstyle.`);
+          } else if (subj.mode !== 'keep') {
+            lines.push(`  • Identity Note: No separate face photo uploaded for Subject ${subj.letter}; maintain consistent natural identity.`);
+          }
+          if (subj.poseImg) {
+            lines.push(`  • Body/Pose Reference: Follow anatomical posture and limb placement from ${poseTag}.`);
+          }
+          lines.push(`  • Anthropometrics: Standing Height = ${subj.heightCm} cm | Weight = ${subj.weightKg} kg | Build = ${subj.build}.`);
+          const poseDesc = [subj.posePreset, subj.customPoseNote.trim()].filter(Boolean).join('; ');
+          lines.push(`  • Spatial Interaction & Pose: ${poseDesc}. Ensure realistic physical contact, occlusion, and clothing interaction between adjacent subjects.`);
+        });
+        lines.push('');
+
+        // Optical Camera & Realism Enforcers
+        lines.push('=== OPTICAL CAMERA & ANTI-AI REALISM CONSTRAINTS ===');
+        lines.push(`- Camera & Lens: ${state.optical.cameraLens}.`);
+        lines.push(`- Lighting & Grading: ${state.optical.lightingMatch}.`);
+
+        const enforcers = [];
+        if (state.optical.skinPores) {
+          enforcers.push('Preserve natural skin pores, fine lines, under-eye texture, and subtle micro-imperfections (strictly NO airbrushing, NO plastic smoothing).');
+        }
+        if (state.optical.contactShadows) {
+          enforcers.push('Enforce physically accurate ground contact shadows, ambient occlusion between bodies, and subtle floor/surface reflections.');
+        }
+        if (state.optical.sensorGrain) {
+          enforcers.push('Render authentic smartphone CMOS sensor luminance grain in shadow regions and natural highlight roll-off without HDR halos.');
+        }
+        if (state.optical.strictIdentity) {
+          enforcers.push('Strict face fidelity: zero facial beautification, zero jawline slimming, zero eye enlargement.');
+        }
+        enforcers.forEach((e) => lines.push(`- ${e}`));
+
+        lines.push('');
+        lines.push('Negative Constraints: CGI render, 3D plastic skin, studio beauty retouching, floating feet, mismatched shadow direction, distorted fingers, extra limbs, artificial bokeh artifacts.');
+
+        return lines.join('\n');
+      }
+
+      function updateMasterPromptUI(force = false) {
+        const textarea = document.getElementById('masterPromptTextarea');
+        if (!state.promptManualEdited || force) {
+          textarea.value = compileMasterPrompt();
+        }
+        updateQueuedImagesCounter();
+        updateHeightTelemetry();
+      }
+
+      function collectOrderedImageParts() {
+        const parts = [];
+        if (state.slots.base) {
+          parts.push({ tag: '[IMG_1_BASE]', img: state.slots.base });
+        }
+        if (state.slotConfig.outfitMode === 'transfer' && state.slots.outfit) {
+          parts.push({ tag: '[IMG_2_OUTFIT]', img: state.slots.outfit });
+        }
+        if (state.slotConfig.bgMode === 'replace' && state.slots.background) {
+          parts.push({ tag: '[IMG_3_BACKGROUND]', img: state.slots.background });
+        }
+        state.subjects.forEach((subj, idx) => {
+          if (subj.faceImg) {
+            parts.push({ tag: getSubjectPrimaryTag(idx), img: subj.faceImg });
+          }
+          if (subj.poseImg) {
+            parts.push({ tag: getSubjectPoseTag(idx), img: subj.poseImg });
+          }
+        });
+        return parts;
+      }
+
+      function updateQueuedImagesCounter() {
+        const parts = collectOrderedImageParts();
+        const badge = document.getElementById('activePayloadCounter');
+        badge.textContent = `${parts.length} Image${parts.length === 1 ? '' : 's'} Queued`;
+      }
+
+      function updateHeightTelemetry() {
+        const el = document.getElementById('heightTelemetryText');
+        if (!state.subjects.length) {
+          el.textContent = 'No subjects configured';
+          return;
+        }
+        const summary = state.subjects.map((s) => `${s.letter}: ${s.heightCm}cm`).join('  |  ');
+        if (state.subjects.length > 1) {
+          const heights = state.subjects.map((s) => s.heightCm);
+          const diff = Math.max(...heights) - Math.min(...heights);
+          el.textContent = `${summary}  (Δ ${diff}cm)`;
+        } else {
+          el.textContent = summary;
+        }
+      }
+
+      // =========================================================================
+      // 6. DYNAMIC MULTI-SUBJECT UI RENDERING
+      // =========================================================================
+      function renderSubjectsList() {
+        const container = document.getElementById('subjectsListContainer');
+        container.innerHTML = '';
+
+        state.subjects.forEach((subj, idx) => {
+          const primaryTag = getSubjectPrimaryTag(idx);
+          const poseTag = getSubjectPoseTag(idx);
+          const card = document.createElement('div');
+          card.className = 'bg-[#0B0D10] border border-[#1E2530] rounded-xl p-4 flex flex-col gap-4 transition hover:border-[#2B3545]';
+
+          const positionLabel =
+            subj.mode === 'replace'
+              ? 'Target Person Position in [IMG_1_BASE]'
+              : subj.mode === 'add'
+              ? 'Insertion Placement in Scene'
+              : 'Original Subject Location';
+
+          card.innerHTML = `
+            <!-- Card Header -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#1E2530]">
+              <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-md bg-blue-600/20 border border-blue-500/40 text-blue-400 font-mono text-xs font-bold flex items-center justify-center">${subj.letter}</span>
+                <span class="text-xs sm:text-sm font-semibold text-white">Subject ${subj.letter}</span>
+                <span class="px-2 py-0.5 rounded bg-[#14181F] border border-[#263040] font-mono text-[11px] text-emerald-400">${primaryTag}</span>
+              </div>
+              <div class="flex items-center gap-2">
+                ${
+                  state.subjects.length > 1
+                    ? `<button type="button" data-action="remove-subject" data-idx="${idx}" class="min-h-[34px] px-2.5 py-1 rounded-lg bg-rose-950/30 hover:bg-rose-600/30 border border-rose-500/30 text-[11px] font-medium text-rose-300 flex items-center gap-1 transition">
+                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                        <span>Remove</span>
+                      </button>`
+                    : ''
+                }
+              </div>
+            </div>
+
+            <!-- Operation Mode & Target Position -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-medium text-gray-400 mb-1">Operation Mode</label>
+                <select data-field="mode" data-idx="${idx}" class="subj-input w-full min-h-[42px] px-3 py-2 rounded-xl bg-[#14181F] border border-[#1E2530] focus:border-blue-500 focus:outline-none text-xs text-gray-200">
+                  <option value="replace" ${subj.mode === 'replace' ? 'selected' : ''}>Replace Existing Person</option>
+                  <option value="add" ${subj.mode === 'add' ? 'selected' : ''}>Add New Person into Scene</option>
+                  <option value="keep" ${subj.mode === 'keep' ? 'selected' : ''}>Keep Original Person</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-medium text-gray-400 mb-1">${positionLabel}</label>
+                <div class="flex gap-1.5">
+                  <select data-field="targetPositionPreset" data-idx="${idx}" class="subj-pos-preset w-1/2 min-h-[42px] px-2.5 py-2 rounded-xl bg-[#14181F] border border-[#1E2530] focus:border-blue-500 focus:outline-none text-xs text-gray-200">
+                    <option value="">Presets...</option>
+                    <option value="Person on Left">Person on Left</option>
+                    <option value="Person on Right">Person on Right</option>
+                    <option value="Center Person">Center Person</option>
+                    <option value="Standing on Left Side">Standing on Left</option>
+                    <option value="Standing on Right Side">Standing on Right</option>
+                    <option value="Foreground Subject">Foreground Subject</option>
+                  </select>
+                  <input type="text" data-field="targetPosition" data-idx="${idx}" value="${escapeHtml(subj.targetPosition)}" placeholder="Custom position..." class="subj-input w-1/2 min-h-[42px] px-2.5 py-2 rounded-xl bg-[#14181F] border border-[#1E2530] focus:border-blue-500 focus:outline-none text-xs text-gray-200" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Face Identity Upload + Optional Body Pose Upload -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <!-- Face & Identity Reference -->
+              <div class="p-3 rounded-xl bg-[#14181F]/70 border border-[#1E2530]">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="text-[11px] font-semibold text-gray-200">Face &amp; Identity Photo</span>
+                  <span class="font-mono text-[10px] text-blue-400">${primaryTag}</span>
+                </div>
+                ${
+                  subj.faceImg
+                    ? `<div class="rounded-lg overflow-hidden border border-[#2A3444] bg-black">
+                        <div class="relative h-28 flex items-center justify-center">
+                          <img src="${subj.faceImg.dataUrl}" alt="Subject ${subj.letter} Face" class="w-full h-full object-contain" />
+                          <button type="button" data-action="remove-face" data-idx="${idx}" class="absolute top-1.5 right-1.5 w-7 h-7 rounded-lg bg-black/80 hover:bg-rose-600 text-white flex items-center justify-center">
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                          </button>
+                        </div>
+                        <div class="px-2 py-1 bg-[#0B0D10] text-[10px] font-mono text-gray-400 flex justify-between">
+                          <span>${subj.faceImg.width}x${subj.faceImg.height}</span>
+                          <span class="text-emerald-400">${subj.faceImg.sizeKB} KB</span>
+                        </div>
+                      </div>`
+                    : `<label class="min-h-[96px] rounded-lg border border-dashed border-[#2C3749] hover:border-blue-500/60 bg-[#0B0D10]/70 flex flex-col items-center justify-center p-2.5 text-center cursor-pointer transition">
+                        <svg class="w-5 h-5 text-blue-400 mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                        <span class="text-[11px] font-medium text-gray-200">Upload Clear Face</span>
+                        <span class="text-[10px] text-gray-500">Locks facial features &amp; skin</span>
+                        <input type="file" accept="image/*" data-upload="face" data-idx="${idx}" class="subj-file-input hidden" />
+                      </label>`
+                }
+              </div>
+
+              <!-- Optional Body / Pose Reference -->
+              <div class="p-3 rounded-xl bg-[#14181F]/70 border border-[#1E2530]">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="text-[11px] font-semibold text-gray-200">Body / Pose Ref <span class="text-gray-500 font-normal">(Opt)</span></span>
+                  <span class="font-mono text-[10px] text-purple-300">${poseTag}</span>
+                </div>
+                ${
+                  subj.poseImg
+                    ? `<div class="rounded-lg overflow-hidden border border-[#2A3444] bg-black">
+                        <div class="relative h-28 flex items-center justify-center">
+                          <img src="${subj.poseImg.dataUrl}" alt="Subject ${subj.letter} Pose" class="w-full h-full object-contain" />
+                          <button type="button" data-action="remove-pose" data-idx="${idx}" class="absolute top-1.5 right-1.5 w-7 h-7 rounded-lg bg-black/80 hover:bg-rose-600 text-white flex items-center justify-center">
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                          </button>
+                        </div>
+                        <div class="px-2 py-1 bg-[#0B0D10] text-[10px] font-mono text-gray-400 flex justify-between">
+                          <span>${subj.poseImg.width}x${subj.poseImg.height}</span>
+                          <span class="text-emerald-400">${subj.poseImg.sizeKB} KB</span>
+                        </div>
+                      </div>`
+                    : `<label class="min-h-[96px] rounded-lg border border-dashed border-[#2C3749] hover:border-purple-500/60 bg-[#0B0D10]/70 flex flex-col items-center justify-center p-2.5 text-center cursor-pointer transition">
+                        <svg class="w-5 h-5 text-purple-400 mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+                        <span class="text-[11px] font-medium text-gray-200">Upload Pose Reference</span>
+                        <span class="text-[10px] text-gray-500">Full/half-body stance guide</span>
+                        <input type="file" accept="image/*" data-upload="pose" data-idx="${idx}" class="subj-file-input hidden" />
+                      </label>`
+                }
+              </div>
+            </div>
+
+            <!-- Anthropometric & Body Proportion Controls -->
+            <div class="p-3 rounded-xl bg-[#14181F] border border-[#1E2530] flex flex-col gap-3">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <!-- Height (cm) -->
+                <div>
+                  <div class="flex items-center justify-between mb-1">
+                    <label class="text-[11px] font-medium text-gray-300">Height (cm)</label>
+                    <input type="number" min="145" max="200" data-field="heightCm" data-idx="${idx}" value="${subj.heightCm}" class="subj-num-input w-16 px-1.5 py-0.5 rounded bg-[#0B0D10] border border-[#263040] text-right font-mono text-xs text-blue-400 focus:outline-none" />
+                  </div>
+                  <input type="range" min="145" max="200" data-field="heightCm" data-idx="${idx}" value="${subj.heightCm}" class="subj-range-input w-full h-7" />
+                </div>
+
+                <!-- Weight (kg) -->
+                <div>
+                  <div class="flex items-center justify-between mb-1">
+                    <label class="text-[11px] font-medium text-gray-300">Weight (kg)</label>
+                    <input type="number" min="40" max="130" data-field="weightKg" data-idx="${idx}" value="${subj.weightKg}" class="subj-num-input w-16 px-1.5 py-0.5 rounded bg-[#0B0D10] border border-[#263040] text-right font-mono text-xs text-emerald-400 focus:outline-none" />
+                  </div>
+                  <input type="range" min="40" max="130" data-field="weightKg" data-idx="${idx}" value="${subj.weightKg}" class="subj-range-input w-full h-7" />
+                </div>
+
+                <!-- Body Build Preset -->
+                <div>
+                  <label class="block text-[11px] font-medium text-gray-300 mb-1">Body Build Preset</label>
+                  <select data-field="build" data-idx="${idx}" class="subj-input w-full min-h-[38px] px-2.5 py-1.5 rounded-lg bg-[#0B0D10] border border-[#263040] focus:border-blue-500 focus:outline-none text-xs text-gray-200">
+                    ${BODY_BUILDS.map((b) => `<option value="${b}" ${subj.build === b ? 'selected' : ''}>${b}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+
+              <!-- Pose & Spatial Interaction -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-[11px] font-medium text-gray-400 mb-1">Pose &amp; Spatial Interaction Preset</label>
+                  <select data-field="posePreset" data-idx="${idx}" class="subj-input w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-[#0B0D10] border border-[#263040] focus:border-blue-500 focus:outline-none text-xs text-gray-200">
+                    ${POSE_PRESETS.map((p) => `<option value="${escapeHtml(p)}" ${subj.posePreset === p ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-gray-400 mb-1">Custom Interaction / Micro-Pose Note</label>
+                  <input type="text" data-field="customPoseNote" data-idx="${idx}" value="${escapeHtml(subj.customPoseNote)}" placeholder="e.g., Left hand in pocket, natural candid smile" class="subj-input w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-[#0B0D10] border border-[#263040] focus:border-blue-500 focus:outline-none text-xs text-gray-200 placeholder-gray-600" />
+                </div>
+              </div>
+            </div>
+          `;
+
+          container.appendChild(card);
+        });
+
+        bindSubjectCardEvents();
+        updateMasterPromptUI();
+      }
+
+      function bindSubjectCardEvents() {
+        const container = document.getElementById('subjectsListContainer');
+
+        // Remove Subject / Face / Pose buttons
+        container.querySelectorAll('button[data-action]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.idx);
+            const action = btn.dataset.action;
+            if (action === 'remove-subject') {
+              state.subjects.splice(idx, 1);
+              reindexSubjects();
+              saveStateToLocalStorage();
+              renderSubjectsList();
+              showToast('Subject removed from scene.', 'info');
+            } else if (action === 'remove-face') {
+              state.subjects[idx].faceImg = null;
+              renderSubjectsList();
+            } else if (action === 'remove-pose') {
+              state.subjects[idx].poseImg = null;
+              renderSubjectsList();
+            }
+          });
+        });
+
+        // Standard Select & Text Inputs
+        container.querySelectorAll('.subj-input').forEach((el) => {
+          el.addEventListener('change', (e) => {
+            const idx = Number(e.target.dataset.idx);
+            const field = e.target.dataset.field;
+            state.subjects[idx][field] = e.target.value;
+            saveStateToLocalStorage();
+            if (field === 'mode') {
+              renderSubjectsList();
+            } else {
+              updateMasterPromptUI();
+            }
+          });
+          if (el.tagName === 'INPUT') {
+            el.addEventListener('input', (e) => {
+              const idx = Number(e.target.dataset.idx);
+              const field = e.target.dataset.field;
+              state.subjects[idx][field] = e.target.value;
+              saveStateToLocalStorage();
+              updateMasterPromptUI();
+            });
+          }
+        });
+
+        // Quick Position Preset Dropdown
+        container.querySelectorAll('.subj-pos-preset').forEach((sel) => {
+          sel.addEventListener('change', (e) => {
+            if (!e.target.value) return;
+            const idx = Number(e.target.dataset.idx);
+            state.subjects[idx].targetPosition = e.target.value;
+            saveStateToLocalStorage();
+            renderSubjectsList();
+          });
+        });
+
+        // Synchronized Height / Weight Sliders & Numeric Inputs
+        container.querySelectorAll('.subj-range-input, .subj-num-input').forEach((input) => {
+          input.addEventListener('input', (e) => {
+            const idx = Number(e.target.dataset.idx);
+            const field = e.target.dataset.field;
+            const val = Number(e.target.value);
+            if (!Number.isNaN(val)) {
+              state.subjects[idx][field] = val;
+              const parent = e.target.closest('.p-3');
+              parent.querySelectorAll(`[data-field="${field}"][data-idx="${idx}"]`).forEach((sibling) => {
+                if (sibling !== e.target) sibling.value = val;
+              });
+              saveStateToLocalStorage();
+              updateMasterPromptUI();
+            }
+          });
+        });
+
+        // Subject Face & Pose File Uploads
+        container.querySelectorAll('.subj-file-input').forEach((fileInput) => {
+          fileInput.addEventListener('change', async (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            const idx = Number(e.target.dataset.idx);
+            const uploadType = e.target.dataset.upload;
+            try {
+              const optimized = await optimizeImageFile(file);
+              if (uploadType === 'face') {
+                state.subjects[idx].faceImg = optimized;
+              } else {
+                state.subjects[idx].poseImg = optimized;
+              }
+              renderSubjectsList();
+              showToast(`Subject ${state.subjects[idx].letter} ${uploadType} image optimized (${optimized.width}x${optimized.height}, ${optimized.sizeKB}KB).`, 'success');
+            } catch (err) {
+              showToast(err.message, 'error');
+            }
+          });
+        });
+      }
+
+      // =========================================================================
+      // 7. SCENE SLOTS (BASE, OUTFIT, BACKGROUND) & OPTICAL CONTROLS SYNC
+      // =========================================================================
+      function renderSlotPreview(slotKey) {
+        const data = state.slots[slotKey];
+        const map = {
+          base: { drop: 'dropBaseZone', card: 'previewBaseCard', img: 'imgBasePreview', meta: 'metaBaseInfo' },
+          outfit: { drop: 'dropOutfitZone', card: 'previewOutfitCard', img: 'imgOutfitPreview', meta: 'metaOutfitInfo' },
+          background: { drop: 'dropBgZone', card: 'previewBgCard', img: 'imgBgPreview', meta: 'metaBgInfo' }
+        };
+        const ids = map[slotKey];
+        const dropEl = document.getElementById(ids.drop);
+        const cardEl = document.getElementById(ids.card);
+        const imgEl = document.getElementById(ids.img);
+        const metaEl = document.getElementById(ids.meta);
+
+        if (data) {
+          dropEl.classList.add('hidden');
+          cardEl.classList.remove('hidden');
+          imgEl.src = data.dataUrl;
+          metaEl.innerHTML = `<span>${data.width}x${data.height}px</span><span class="text-emerald-400">${data.sizeKB} KB</span>`;
+        } else {
+          dropEl.classList.remove('hidden');
+          cardEl.classList.add('hidden');
+          imgEl.removeAttribute('src');
+        }
+        updateMasterPromptUI();
+      }
+
+      function setOutfitModeUI(mode) {
+        state.slotConfig.outfitMode = mode;
+        document.querySelectorAll('.outfit-mode-btn').forEach((btn) => {
+          const active = btn.dataset.outfitMode === mode;
+          btn.className = `outfit-mode-btn min-h-[34px] px-1.5 py-1 rounded-md text-[11px] font-medium transition ${
+            active ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-gray-200'
+          }`;
+        });
+        document.getElementById('outfitKeepPanel').classList.toggle('hidden', mode !== 'keep');
+        document.getElementById('outfitTransferPanel').classList.toggle('hidden', mode !== 'transfer');
+        document.getElementById('outfitDescribePanel').classList.toggle('hidden', mode !== 'describe');
+        saveStateToLocalStorage();
+        updateMasterPromptUI();
+      }
+
+      function setBgModeUI(mode) {
+        state.slotConfig.bgMode = mode;
+        document.querySelectorAll('.bg-mode-btn').forEach((btn) => {
+          const active = btn.dataset.bgMode === mode;
+          btn.className = `bg-mode-btn min-h-[34px] px-1.5 py-1 rounded-md text-[11px] font-medium transition ${
+            active ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-gray-200'
+          }`;
+        });
+        document.getElementById('bgKeepPanel').classList.toggle('hidden', mode !== 'keep');
+        document.getElementById('bgReplacePanel').classList.toggle('hidden', mode !== 'replace');
+        document.getElementById('bgPromptPanel').classList.toggle('hidden', mode !== 'prompt');
+        saveStateToLocalStorage();
+        updateMasterPromptUI();
+      }
+
+      function syncUIFromState() {
+        document.getElementById('baseFramingNote').value = state.slotConfig.baseFramingNote || '';
+        document.getElementById('outfitCustomPrompt').value = state.slotConfig.outfitCustomPrompt || '';
+        document.getElementById('outfitTargetSubject').value = state.slotConfig.outfitTargetSubject || 'all_modified';
+        document.getElementById('bgCustomPrompt').value = state.slotConfig.bgCustomPrompt || '';
+        document.getElementById('chkHarmonizeLighting').checked = Boolean(state.slotConfig.harmonizeLighting);
+
+        setOutfitModeUI(state.slotConfig.outfitMode || 'keep');
+        setBgModeUI(state.slotConfig.bgMode || 'keep');
+
+        document.getElementById('selectCameraLens').value = state.optical.cameraLens;
+        document.getElementById('selectLightingMatch').value = state.optical.lightingMatch;
+        document.getElementById('chkSkinPores').checked = Boolean(state.optical.skinPores);
+        document.getElementById('chkContactShadows').checked = Boolean(state.optical.contactShadows);
+        document.getElementById('chkSensorGrain').checked = Boolean(state.optical.sensorGrain);
+        document.getElementById('chkStrictIdentity').checked = Boolean(state.optical.strictIdentity);
+
+        document.getElementById('selectApiProvider').value = state.api.provider || 'gemini';
+        document.getElementById('inputApiKey').value = state.api.apiKey || '';
+        document.getElementById('inputCustomEndpoint').value = state.api.customEndpoint || '';
+        document.getElementById('inputModelName').value = state.api.modelName || 'gemini-2.5-flash-image';
+
+        const isCustom = state.api.provider === 'custom';
+        document.getElementById('customEndpointGroup').classList.toggle('hidden', !isCustom);
+        document.getElementById('modelQuickChips').classList.toggle('hidden', isCustom);
+      }
+
+      // =========================================================================
+      // 8. API CONNECTION TEST & MULTIPART IMAGE GENERATION PIPELINE
+      // =========================================================================
+      function setApiStatusBadge(status, text) {
+        const badge = document.getElementById('apiStatusBadge');
+        const dotColors = {
+          idle: 'bg-gray-500',
+          testing: 'bg-blue-400 animate-ping',
+          ok: 'bg-emerald-400',
+          error: 'bg-rose-500'
+        };
+        const textColors = {
+          idle: 'text-gray-400 border-[#1E2530]',
+          testing: 'text-blue-300 border-blue-500/40',
+          ok: 'text-emerald-300 border-emerald-500/40',
+          error: 'text-rose-300 border-rose-500/40'
+        };
+        badge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#0B0D10] border ${textColors[status] || textColors.idle}`;
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColors[status] || dotColors.idle}"></span>${escapeHtml(text)}`;
+      }
+
+      function showApiError(title, detail) {
+        const box = document.getElementById('apiErrorBox');
+        document.getElementById('apiErrorTitle').textContent = title;
+        document.getElementById('apiErrorDetail').textContent = detail;
+        box.classList.remove('hidden');
+      }
+
+      function hideApiError() {
+        document.getElementById('apiErrorBox').classList.add('hidden');
+      }
+
+      async function testApiConnection() {
+        hideApiError();
+        const apiKey = state.api.apiKey.trim();
+        if (!apiKey) {
+          setApiStatusBadge('error', 'Missing API Key');
+          showApiError('API Key Required', 'Please enter your Google Gemini or Proxy API key before testing.');
+          return;
+        }
+
+        setApiStatusBadge('testing', 'Verifying...');
+        try {
+          if (state.api.provider === 'gemini') {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
+            const res = await fetch(url, { method: 'GET' });
+            const data = await res.json();
+            if (!res.ok) {
+              throw new Error(data?.error?.message || `HTTP ${res.status}: Failed to authenticate with Gemini API.`);
+            }
+            setApiStatusBadge('ok', 'Connected (Gemini)');
+            showToast('Google Gemini API key verified successfully.', 'success');
+          } else {
+            const endpoint = state.api.customEndpoint.trim();
+            if (!endpoint) {
+              throw new Error('Please enter a Custom Proxy Endpoint URL first.');
+            }
+            setApiStatusBadge('ok', 'Proxy Configured');
+            showToast('Custom endpoint URL & key validated.', 'success');
+          }
+        } catch (err) {
+          setApiStatusBadge('error', 'Connection Failed');
+          showApiError('Connection Verification Error', err.message);
+        }
+      }
+
+      function updateProgressTracker(stepIndex, percent, label) {
+        const card = document.getElementById('progressTrackerCard');
+        card.classList.remove('hidden');
+        document.getElementById('progressStageLabel').textContent = label;
+        document.getElementById('progressPercentLabel').textContent = `${percent}%`;
+        document.getElementById('progressBarFill').style.width = `${percent}%`;
+
+        for (let i = 1; i <= 4; i++) {
+          const el = document.getElementById(`stepIndicator${i}`);
+          if (i < stepIndex) {
+            el.className = 'text-emerald-400 font-semibold';
+          } else if (i === stepIndex) {
+            el.className = 'text-blue-400 font-semibold';
+          } else {
+            el.className = 'text-gray-600';
+          }
+        }
+      }
+
+      async function runGenerationPipeline() {
+        hideApiError();
+
+        // 1. Validate Base Image & API Key
+        if (!state.slots.base) {
+          showToast('Please upload [IMG_1_BASE] before generating.', 'warning');
+          document.getElementById('dropBaseZone').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+
+        const apiKey = state.api.apiKey.trim();
+        if (!apiKey) {
+          showApiError('Missing API Key', 'Enter your API Key in the Multimodal Vision API Engine panel to render.');
+          return;
+        }
+
+        const btn = document.getElementById('btnGeneratePhoto');
+        btn.disabled = true;
+        btn.classList.add('opacity-60', 'cursor-not-allowed');
+
+        try {
+          // Stage 1: Compressing & Indexing
+          updateProgressTracker(1, 20, 'Compressing & indexing reference images...');
+          await new Promise((r) => setTimeout(r, 280));
+          const orderedImages = collectOrderedImageParts();
+          const compiledPrompt = document.getElementById('masterPromptTextarea').value.trim() || compileMasterPrompt();
+
+          // Stage 2: Mapping Anatomical Proportions
+          updateProgressTracker(2, 48, 'Mapping anatomical proportions & subject tags...');
+          await new Promise((r) => setTimeout(r, 280));
+
+          // Stage 3: Harmonizing Lighting & Sending Multipart Payload
+          updateProgressTracker(3, 74, 'Harmonizing lighting & transmitting to Vision API...');
+
+          let resultDataUrl = null;
+
+          if (state.api.provider === 'gemini') {
+            resultDataUrl = await invokeGeminiNativeImageApi(apiKey, state.api.modelName.trim(), compiledPrompt, orderedImages);
+          } else {
+            resultDataUrl = await invokeCustomProxyApi(apiKey, state.api.customEndpoint.trim(), state.api.modelName.trim(), compiledPrompt, orderedImages);
+          }
+
+          // Stage 4: Rendering HD Output
+          updateProgressTracker(4, 100, 'Rendering HD output into inspection viewport...');
+          await displayGeneratedOutput(resultDataUrl);
+          showToast('HD composite rendered successfully!', 'success');
+        } catch (err) {
+          console.error('Generation Error:', err);
+          showApiError('Render Pipeline Diagnostic', err.message || 'Unexpected error during image synthesis.');
+          showToast('Generation failed. Check diagnostic box.', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.classList.remove('opacity-60', 'cursor-not-allowed');
+          setTimeout(() => {
+            document.getElementById('progressTrackerCard').classList.add('hidden');
+          }, 1400);
+        }
+      }
+
+      async function invokeGeminiNativeImageApi(apiKey, modelName, promptText, orderedImages) {
+        const model = modelName || 'gemini-2.5-flash-image';
+
+        // Handle Imagen 3 predict endpoint vs Gemini generateContent multipart endpoint
+        if (model.toLowerCase().startsWith('imagen-')) {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:predict?key=${encodeURIComponent(apiKey)}`;
+          const payload = {
+            instances: [{ prompt: promptText }],
+            parameters: { sampleCount: 1 }
+          };
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data?.error?.message || `HTTP ${res.status} from Imagen endpoint.`);
+          }
+          const b64 = data?.predictions?.[0]?.bytesBase64Encoded;
+          if (!b64) {
+            throw new Error('Imagen API returned no image bytes. Try switching model to gemini-2.5-flash-image for multi-image editing.');
+          }
+          return `data:image/png;base64,${b64}`;
+        }
+
+        // Standard Gemini Multimodal Image Editing / Generation Endpoint
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+        // Build interleaved parts: deterministic tag label + inline_data Base64 image
+        const parts = [{ text: promptText }];
+        orderedImages.forEach((item) => {
+          parts.push({ text: `Reference Asset ${item.tag}:` });
+          parts.push({
+            inline_data: {
+              mime_type: item.img.mimeType,
+              data: item.img.base64
+            }
+          });
+        });
+
+        const payload = {
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            responseModalities: ['TEXT', 'IMAGE']
+          }
+        };
+
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          const msg = data?.error?.message || `HTTP ${res.status}: Gemini API request rejected.`;
+          throw new Error(msg);
+        }
+
+        const candidateParts = data?.candidates?.[0]?.content?.parts || [];
+        for (const p of candidateParts) {
+          const inline = p.inlineData || p.inline_data;
+          if (inline && inline.data) {
+            const mime = inline.mimeType || inline.mime_type || 'image/png';
+            return `data:${mime};base64,${inline.data}`;
+          }
+        }
+
+        // If model returned only text explanation instead of an image
+        const textReply = candidateParts.map((p) => p.text).filter(Boolean).join('\n');
+        throw new Error(
+          textReply
+            ? `Model returned text without an image: "${textReply.slice(0, 260)}..."`
+            : 'API responded without image data. Verify your model supports native image output (e.g. gemini-2.5-flash-image).'
+        );
+      }
+
+      async function invokeCustomProxyApi(apiKey, endpointUrl, modelName, promptText, orderedImages) {
+        if (!endpointUrl) {
+          throw new Error('Custom Proxy Endpoint URL is required.');
+        }
+
+        const contentBlocks = [{ type: 'text', text: promptText }];
+        orderedImages.forEach((item) => {
+          contentBlocks.push({ type: 'text', text: `Reference Asset ${item.tag}:` });
+          contentBlocks.push({
+            type: 'image_url',
+            image_url: { url: item.img.dataUrl }
+          });
+        });
+
+        const res = await fetch(endpointUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`
+          },
+          body: JSON.stringify({
+            model: modelName || 'gpt-image-1',
+            messages: [{ role: 'user', content: contentBlocks }]
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error?.message || `HTTP ${res.status} from Custom Proxy.`);
+        }
+
+        // Support common OpenAI / Fal / Replicate proxy return structures
+        if (data?.data?.[0]?.b64_json) {
+          return `data:image/png;base64,${data.data[0].b64_json}`;
+        }
+        if (data?.data?.[0]?.url) {
+          return data.data[0].url;
+        }
+        if (data?.images?.[0]?.url) {
+          return data.images[0].url;
+        }
+        const msgContent = data?.choices?.[0]?.message?.content;
+        if (typeof msgContent === 'string') {
+          const match = msgContent.match(/https?:\/\/[^\s)"']+\.(?:png|jpg|jpeg|webp)/i);
+          if (match) return match[0];
+        }
+        throw new Error('Could not locate output image URL or base64 payload in proxy response.');
+      }
+
+      // =========================================================================
+      // 9. INTERACTIVE BEFORE / AFTER SPLIT SLIDER & DOWNLOAD HANDLERS
+      // =========================================================================
+      function displayGeneratedOutput(dataUrl) {
+        return new Promise((resolve) => {
+          state.output.generatedDataUrl = dataUrl;
+          const beforeImg = document.getElementById('baBeforeImg');
+          const afterImg = document.getElementById('baAfterImg');
+
+          beforeImg.src = state.slots.base ? state.slots.base.dataUrl : dataUrl;
+          afterImg.onload = () => {
+            state.output.width = afterImg.naturalWidth || 1024;
+            state.output.height = afterImg.naturalHeight || 1024;
+
+            document.getElementById('viewportEmptyState').classList.add('hidden');
+            document.getElementById('baCompareStage').classList.remove('hidden');
+            document.getElementById('downloadActionsBar').classList.remove('hidden');
+            document.getElementById('outputResolutionTag').textContent = `Output: ${state.output.width} × ${state.output.height}px`;
+
+            setSplitPosition(50);
+            setViewportMode('split');
+            resolve();
+          };
+          afterImg.src = dataUrl;
+        });
+      }
+
+      function setSplitPosition(percent) {
+        const clamped = Math.max(0, Math.min(100, percent));
+        state.output.splitPercent = clamped;
+
+        const overlay = document.getElementById('baBeforeOverlay');
+        const line = document.getElementById('baDividerLine');
+        const knob = document.getElementById('baDividerKnob');
+
+        overlay.style.clipPath = `inset(0 ${100 - clamped}% 0 0)`;
+        line.style.left = `${clamped}%`;
+        knob.style.left = `${clamped}%`;
+        knob.setAttribute('aria-valuenow', Math.round(clamped));
+      }
+
+      function setViewportMode(mode) {
+        state.output.viewMode = mode;
+        document.querySelectorAll('.view-mode-btn').forEach((btn) => {
+          const active = btn.dataset.viewMode === mode;
+          btn.className = `view-mode-btn min-h-[32px] px-2.5 py-1 rounded-md text-[11px] font-medium transition ${
+            active ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-gray-200'
+          }`;
+        });
+
+        const overlay = document.getElementById('baBeforeOverlay');
+        const line = document.getElementById('baDividerLine');
+        const knob = document.getElementById('baDividerKnob');
+        const badgeBefore = document.getElementById('badgeBeforeTag');
+        const badgeAfter = document.getElementById('badgeAfterTag');
+
+        if (mode === 'split') {
+          overlay.classList.remove('hidden');
+          line.classList.remove('hidden');
+          knob.classList.remove('hidden');
+          badgeBefore.classList.remove('hidden');
+          badgeAfter.classList.remove('hidden');
+          setSplitPosition(state.output.splitPercent);
+        } else if (mode === 'after') {
+          overlay.classList.add('hidden');
+          line.classList.add('hidden');
+          knob.classList.add('hidden');
+          badgeBefore.classList.add('hidden');
+          badgeAfter.classList.remove('hidden');
+        } else if (mode === 'before') {
+          overlay.classList.remove('hidden');
+          overlay.style.clipPath = 'inset(0 0% 0 0)';
+          line.classList.add('hidden');
+          knob.classList.add('hidden');
+          badgeBefore.classList.remove('hidden');
+          badgeAfter.classList.add('hidden');
+        }
+      }
+
+      function initBeforeAfterSliderEvents() {
+        const stage = document.getElementById('baCompareStage');
+        let isDragging = false;
+
+        const updateFromClientX = (clientX) => {
+          if (state.output.viewMode !== 'split') return;
+          const rect = stage.getBoundingClientRect();
+          if (!rect.width) return;
+          const pct = ((clientX - rect.left) / rect.width) * 100;
+          setSplitPosition(pct);
+        };
+
+        // Mouse events
+        stage.addEventListener('mousedown', (e) => {
+          if (state.output.viewMode !== 'split') return;
+          isDragging = true;
+          updateFromClientX(e.clientX);
+        });
+        window.addEventListener('mousemove', (e) => {
+          if (!isDragging) return;
+          updateFromClientX(e.clientX);
+        });
+        window.addEventListener('mouseup', () => {
+          isDragging = false;
+        });
+
+        // Mobile Safari Touch events
+        stage.addEventListener('touchstart', (e) => {
+          if (state.output.viewMode !== 'split') return;
+          isDragging = true;
+          if (e.touches && e.touches[0]) {
+            updateFromClientX(e.touches[0].clientX);
+          }
+        }, { passive: true });
+
+        stage.addEventListener('touchmove', (e) => {
+          if (!isDragging || state.output.viewMode !== 'split') return;
+          if (e.touches && e.touches[0]) {
+            updateFromClientX(e.touches[0].clientX);
+          }
+        }, { passive: true });
+
+        stage.addEventListener('touchend', () => {
+          isDragging = false;
+        });
+      }
+
+      function downloadGeneratedImage(format = 'png') {
+        if (!state.output.generatedDataUrl) return;
+
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = img.naturalWidth;
+          canvas.height = img.naturalHeight;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+
+          const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+          const quality = format === 'jpg' ? 0.95 : undefined;
+          const exportUrl = canvas.toDataURL(mime, quality);
+
+          const now = new Date();
+          const ts = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
+          const link = document.createElement('a');
+          link.download = `StudioRAW_Composite_${ts}.${format}`;
+          link.href = exportUrl;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          showToast(`Downloaded StudioRAW_Composite_${ts}.${format}`, 'success');
+        };
+        img.src = state.output.generatedDataUrl;
+      }
+
+      // =========================================================================
+      // 10. EVENT BINDINGS & INITIALIZATION
+      // =========================================================================
+      function bindGlobalEvents() {
+        // Slot 1, 2, 3 File Inputs
+        const slotMappings = [
+          { inputId: 'inputBaseImg', removeId: 'btnRemoveBase', key: 'base', label: 'Base Template' },
+          { inputId: 'inputOutfitImg', removeId: 'btnRemoveOutfit', key: 'outfit', label: 'Outfit Reference' },
+          { inputId: 'inputBgImg', removeId: 'btnRemoveBg', key: 'background', label: 'Background Reference' }
+        ];
+
+        slotMappings.forEach(({ inputId, removeId, key, label }) => {
+          document.getElementById(inputId).addEventListener('change', async (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            try {
+              const optimized = await optimizeImageFile(file);
+              state.slots[key] = optimized;
+              renderSlotPreview(key);
+              showToast(`${label} optimized (${optimized.width}x${optimized.height}, ${optimized.sizeKB}KB).`, 'success');
+            } catch (err) {
+              showToast(err.message, 'error');
+            }
+          });
+
+          document.getElementById(removeId).addEventListener('click', () => {
+            state.slots[key] = null;
+            document.getElementById(inputId).value = '';
+            renderSlotPreview(key);
+            showToast(`${label} cleared.`, 'info');
+          });
+        });
+
+        // Base Framing Note
+        document.getElementById('baseFramingNote').addEventListener('input', (e) => {
+          state.slotConfig.baseFramingNote = e.target.value;
+          saveStateToLocalStorage();
+          updateMasterPromptUI();
+        });
+
+        // Outfit Mode Buttons & Inputs
+        document.querySelectorAll('.outfit-mode-btn').forEach((btn) => {
+          btn.addEventListener('click', () => setOutfitModeUI(btn.dataset.outfitMode));
+        });
+        document.getElementById('outfitCustomPrompt').addEventListener('input', (e) => {
+          state.slotConfig.outfitCustomPrompt = e.target.value;
+          saveStateToLocalStorage();
+          updateMasterPromptUI();
+        });
+        document.getElementById('outfitTargetSubject').addEventListener('change', (e) => {
+          state.slotConfig.outfitTargetSubject = e.target.value;
+          saveStateToLocalStorage();
+          updateMasterPromptUI();
+        });
+
+        // Background Mode Buttons & Inputs
+        document.querySelectorAll('.bg-mode-btn').forEach((btn) => {
+          btn.addEventListener('click', () => setBgModeUI(btn.dataset.bgMode));
+        });
+        document.getElementById('bgCustomPrompt').addEventListener('input', (e) => {
+          state.slotConfig.bgCustomPrompt = e.target.value;
+          saveStateToLocalStorage();
+          updateMasterPromptUI();
+        });
+        document.getElementById('chkHarmonizeLighting').addEventListener('change', (e) => {
+          state.slotConfig.harmonizeLighting = e.target.checked;
+          saveStateToLocalStorage();
+          updateMasterPromptUI();
+        });
+
+        // Add Subject Button
+        document.getElementById('btnAddSubject').addEventListener('click', () => {
+          if (state.subjects.length >= 10) {
+            showToast('Maximum 10 subjects supported per scene.', 'warning');
+            return;
+          }
+          const newSubj = createDefaultSubject(state.subjects.length);
+          state.subjects.push(newSubj);
+          reindexSubjects();
+          saveStateToLocalStorage();
+          renderSubjectsList();
+          showToast(`Added Subject ${newSubj.letter} to scene.`, 'success');
+        });
+
+        // Optical & Anti-AI Controls
+        document.getElementById('selectCameraLens').addEventListener('change', (e) => {
+          state.optical.cameraLens = e.target.value;
+          saveStateToLocalStorage();
+          updateMasterPromptUI();
+        });
+        document.getElementById('selectLightingMatch').addEventListener('change', (e) => {
+          state.optical.lightingMatch = e.target.value;
+          saveStateToLocalStorage();
+          updateMasterPromptUI();
+        });
+        [
+          { id: 'chkSkinPores', key: 'skinPores' },
+          { id: 'chkContactShadows', key: 'contactShadows' },
+          { id: 'chkSensorGrain', key: 'sensorGrain' },
+          { id: 'chkStrictIdentity', key: 'strictIdentity' }
+        ].forEach(({ id, key }) => {
+          document.getElementById(id).addEventListener('change', (e) => {
+            state.optical[key] = e.target.checked;
+            saveStateToLocalStorage();
+            updateMasterPromptUI();
+          });
+        });
+
+        // API Settings Controls
+        document.getElementById('selectApiProvider').addEventListener('change', (e) => {
+          state.api.provider = e.target.value;
+          const isCustom = state.api.provider === 'custom';
+          document.getElementById('customEndpointGroup').classList.toggle('hidden', !isCustom);
+          document.getElementById('modelQuickChips').classList.toggle('hidden', isCustom);
+          if (!isCustom && !state.api.modelName) {
+            state.api.modelName = 'gemini-2.5-flash-image';
+            document.getElementById('inputModelName').value = state.api.modelName;
+          }
+          saveStateToLocalStorage();
+        });
+
+        document.getElementById('inputApiKey').addEventListener('input', (e) => {
+          state.api.apiKey = e.target.value;
+          saveStateToLocalStorage();
+        });
+
+        document.getElementById('btnToggleApiKey').addEventListener('click', () => {
+          const input = document.getElementById('inputApiKey');
+          const isPassword = input.type === 'password';
+          input.type = isPassword ? 'text' : 'password';
+          document.getElementById('iconEyeOpen').classList.toggle('hidden', isPassword);
+          document.getElementById('iconEyeClosed').classList.toggle('hidden', !isPassword);
+        });
+
+        document.getElementById('inputCustomEndpoint').addEventListener('input', (e) => {
+          state.api.customEndpoint = e.target.value;
+          saveStateToLocalStorage();
+        });
+
+        document.getElementById('inputModelName').addEventListener('input', (e) => {
+          state.api.modelName = e.target.value;
+          saveStateToLocalStorage();
+        });
+
+        document.querySelectorAll('.model-chip').forEach((chip) => {
+          chip.addEventListener('click', () => {
+            const m = chip.dataset.model;
+            state.api.modelName = m;
+            document.getElementById('inputModelName').value = m;
+            saveStateToLocalStorage();
+            showToast(`Model set to ${m}`, 'info');
+          });
+        });
+
+        document.getElementById('btnTestApi').addEventListener('click', testApiConnection);
+        document.getElementById('btnGeneratePhoto').addEventListener('click', runGenerationPipeline);
+        document.getElementById('btnDismissError').addEventListener('click', hideApiError);
+
+        // Copy Master Prompt Only
+        document.getElementById('btnCopyPromptOnly').addEventListener('click', () => {
+          const promptText = document.getElementById('masterPromptTextarea').value;
+          const ok = copyTextToClipboard(promptText);
+          if (ok) {
+            showToast('Compiled Master Prompt copied to clipboard!', 'success');
+          } else {
+            showToast('Unable to auto-copy. Open Master Prompt drawer below to copy manually.', 'warning');
+          }
+        });
+
+        // Prompt Drawer Toggle & Manual Override Tracking
+        document.getElementById('btnTogglePromptDrawer').addEventListener('click', () => {
+          const drawer = document.getElementById('promptDrawerContent');
+          const chevron = document.getElementById('promptChevronIcon');
+          const isHidden = drawer.classList.contains('hidden');
+          drawer.classList.toggle('hidden', !isHidden);
+          chevron.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
+        });
+
+        document.getElementById('masterPromptTextarea').addEventListener('input', () => {
+          state.promptManualEdited = true;
+        });
+
+        document.getElementById('btnRefreshPrompt').addEventListener('click', () => {
+          state.promptManualEdited = false;
+          updateMasterPromptUI(true);
+          showToast('Master Prompt re-synchronized with UI controls.', 'info');
+        });
+
+        // Viewport View Mode Toggles & Download Buttons
+        document.querySelectorAll('.view-mode-btn').forEach((btn) => {
+          btn.addEventListener('click', () => setViewportMode(btn.dataset.viewMode));
+        });
+
+        document.getElementById('btnDownloadPng').addEventListener('click', () => downloadGeneratedImage('png'));
+        document.getElementById('btnDownloadJpg').addEventListener('click', () => downloadGeneratedImage('jpg'));
+
+        // JSON Preset Export / Import / Reset
+        document.getElementById('btnExportPreset').addEventListener('click', () => {
+          const snapshot = getSerializableSnapshot();
+          // Exclude API key from exported file for security hygiene
+          const safeExport = { ...snapshot, api: { ...snapshot.api, apiKey: '' } };
+          const blob = new Blob([JSON.stringify(safeExport, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `StudioRAW_Preset_${new Date().toISOString().slice(0, 10)}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('Exported JSON preset (API key stripped for safety).', 'success');
+        });
+
+        document.getElementById('btnImportPreset').addEventListener('click', () => {
+          document.getElementById('jsonImportInput').click();
+        });
+
+        document.getElementById('jsonImportInput').addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            try {
+              const parsed = JSON.parse(ev.target.result);
+              // Preserve current API key if imported preset has blank key
+              if (parsed.api && !parsed.api.apiKey && state.api.apiKey) {
+                parsed.api.apiKey = state.api.apiKey;
+              }
+              applySnapshot(parsed, true);
+              saveStateToLocalStorage();
+            } catch (err) {
+              showToast('Invalid JSON preset file.', 'error');
+            }
+          };
+          reader.readAsText(file);
+          e.target.value = '';
+        });
+
+        document.getElementById('btnResetSession').addEventListener('click', () => {
+          const preservedKey = state.api.apiKey;
+          localStorage.removeItem(STORAGE_KEY);
+          state.slots = { base: null, outfit: null, background: null };
+          state.slotConfig = {
+            baseFramingNote: '',
+            outfitMode: 'keep',
+            outfitCustomPrompt: '',
+            outfitTargetSubject: 'all_modified',
+            bgMode: 'keep',
+            bgCustomPrompt: '',
+            harmonizeLighting: true
+          };
+          state.optical = {
+            cameraLens: 'iPhone 15/16 Pro Main (24mm, f/1.78, Smart HDR)',
+            lightingMatch: 'Lock Original Template Lighting & Color Grading',
+            skinPores: true,
+            contactShadows: true,
+            sensorGrain: true,
+            strictIdentity: true
+          };
+          state.api.apiKey = preservedKey;
+          state.subjects = [createDefaultSubject(0)];
+          state.promptManualEdited = false;
+
+          renderSlotPreview('base');
+          renderSlotPreview('outfit');
+          renderSlotPreview('background');
+          syncUIFromState();
+          renderSubjectsList();
+          updateMasterPromptUI(true);
+          saveStateToLocalStorage();
+          showToast('Workspace reset to clean defaults (API key preserved).', 'info');
+        });
+      }
+
+      // Initialize Application on DOM Ready
+      window.addEventListener('DOMContentLoaded', () => {
+        loadStateFromLocalStorage();
+        syncUIFromState();
+        renderSubjectsList();
+        updateMasterPromptUI(true);
+        bindGlobalEvents();
+        initBeforeAfterSliderEvents();
+      });
+    })();
+  </script>
+</body>
+</html>
