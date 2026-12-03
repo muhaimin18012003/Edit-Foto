@@ -585,12 +585,12 @@
             <div class="flex items-center justify-between mb-1">
               <label for="inputModelName" class="text-xs font-medium text-gray-300">Model ID</label>
               <div id="modelQuickChips" class="flex items-center gap-1.5">
-                <button type="button" data-model="gemini-2.5-flash-image" class="model-chip px-2 py-0.5 rounded text-[10px] font-mono bg-blue-500/15 border border-blue-500/30 text-blue-300 hover:bg-blue-500/25 transition">gemini-2.5-flash-image</button>
+                <button type="button" data-model="gemini-3.5-flash-lite-image" class="model-chip px-2 py-0.5 rounded text-[10px] font-mono bg-blue-500/15 border border-blue-500/30 text-blue-300 hover:bg-blue-500/25 transition">gemini-3.5-flash-lite-image</button>
                 <button type="button" data-model="imagen-3.0-generate-002" class="model-chip px-2 py-0.5 rounded text-[10px] font-mono bg-[#0B0D10] border border-[#1E2530] text-gray-400 hover:text-gray-200 transition">imagen-3.0-generate-002</button>
               </div>
             </div>
             <div class="flex gap-2">
-              <input type="text" id="inputModelName" value="gemini-2.5-flash-image" class="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-[#0B0D10] border border-[#1E2530] focus:border-blue-500 focus:outline-none font-mono text-xs text-gray-200" />
+              <input type="text" id="inputModelName" value="gemini-3.5-flash-lite-image" class="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-[#0B0D10] border border-[#1E2530] focus:border-blue-500 focus:outline-none font-mono text-xs text-gray-200" />
               <button type="button" id="btnTestApi" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#191F28] hover:bg-[#222A36] border border-[#2A3444] text-xs font-medium text-gray-200 whitespace-nowrap transition">
                 Test Connection
               </button>
@@ -805,7 +805,7 @@
           provider: 'gemini',
           apiKey: '',
           customEndpoint: '',
-          modelName: 'gemini-2.5-flash-image'
+          modelName: 'gemini-3.5-flash-lite-image'
         },
         output: {
           generatedDataUrl: null,
@@ -1551,7 +1551,7 @@
         document.getElementById('selectApiProvider').value = state.api.provider || 'gemini';
         document.getElementById('inputApiKey').value = state.api.apiKey || '';
         document.getElementById('inputCustomEndpoint').value = state.api.customEndpoint || '';
-        document.getElementById('inputModelName').value = state.api.modelName || 'gemini-2.5-flash-image';
+        document.getElementById('inputModelName').value = state.api.modelName || 'gemini-3.5-flash-lite-image';
 
         const isCustom = state.api.provider === 'custom';
         document.getElementById('customEndpointGroup').classList.toggle('hidden', !isCustom);
@@ -1703,7 +1703,7 @@
       }
 
       async function invokeGeminiNativeImageApi(apiKey, modelName, promptText, orderedImages) {
-        const model = modelName || 'gemini-2.5-flash-image';
+        const model = modelName || 'gemini-3.5-flash-lite-image';
 
         // Handle Imagen 3 predict endpoint vs Gemini generateContent multipart endpoint
         if (model.toLowerCase().startsWith('imagen-')) {
@@ -1723,7 +1723,7 @@
           }
           const b64 = data?.predictions?.[0]?.bytesBase64Encoded;
           if (!b64) {
-            throw new Error('Imagen API returned no image bytes. Try switching model to gemini-2.5-flash-image for multi-image editing.');
+            throw new Error('Imagen API returned no image bytes. Try switching model to gemini-3.5-flash-lite-image for multi-image editing.');
           }
           return `data:image/png;base64,${b64}`;
         }
@@ -1776,7 +1776,7 @@
         throw new Error(
           textReply
             ? `Model returned text without an image: "${textReply.slice(0, 260)}..."`
-            : 'API responded without image data. Verify your model supports native image output (e.g. gemini-2.5-flash-image).'
+            : 'API responded without image data. Verify your model supports native image output (e.g. gemini-3.5-flash-lite-image).'
         );
       }
 
@@ -2099,7 +2099,7 @@
           document.getElementById('customEndpointGroup').classList.toggle('hidden', !isCustom);
           document.getElementById('modelQuickChips').classList.toggle('hidden', isCustom);
           if (!isCustom && !state.api.modelName) {
-            state.api.modelName = 'gemini-2.5-flash-image';
+            state.api.modelName = 'gemini-3.5-flash-lite-image';
             document.getElementById('inputModelName').value = state.api.modelName;
           }
           saveStateToLocalStorage();
